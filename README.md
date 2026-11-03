@@ -2,10 +2,12 @@
 
 Warns before a quest, lamp or activity gives XP that breaks a capped account's build
 
-> **Status: scaffold.** Nothing is implemented yet. Every piece is a stub that
-> throws, so installing this plugin today does nothing at all. The scope lives
-> in [`docs/SPEC.md`](docs/SPEC.md) and the engine it will be carved out of is
-> mapped in [`docs/SOURCE-MAP.md`](docs/SOURCE-MAP.md).
+> **Status: engine ported, no UI.** The build-rule engine, quest classifier, and
+> lamp advisor are implemented and tested against 218 quest verdicts and 9 lamp
+> cases, but nothing is wired to the client yet. The four UI-facing facades remain
+> throwing stubs, so installing this plugin today does nothing at all. The scope
+> lives in [`docs/SPEC.md`](docs/SPEC.md) and the ported engine is mapped in
+> [`docs/SOURCE-MAP.md`](docs/SOURCE-MAP.md).
 
 ## What it does
 
