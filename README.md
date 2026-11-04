@@ -10,23 +10,16 @@ Warns before a quest, lamp or activity gives XP that breaks a capped account's b
 - **Your build rules, per skill:** no XP, a hard cap, a soft cap or a goal.
 - **Attack-style warning:** a red chat line when your selected style trains a
   skill you capped (Controlled or Defensive on a 1 Defence pure, for example).
-- **Group features over RuneLite Party**, opt-in and off by default, for a
-  Group Ironman team with pures:
+- **Build sharing over RuneLite Party**, opt-in and off by default, for a
+  group with pures:
   - every member's caps and current levels in one side panel;
   - an "at risk" line when a member's style is about to give them capped XP;
-  - a "who has what" list of the items members choose to share;
-  - each member's last bank ("last seen 2h ago", with value), kept across
-    restarts;
-  - a group storage log: who took or deposited what, last 200 changes;
-  - live group stats with boosts and drains (`90 (+8)`), HP, prayer, run,
-    special attack and world;
-  - a "Who has it?" search across banks, inventories, equipment, rune
-    pouches, quivers, seed vaults and storage;
-  - storage minimums with a desktop notification when stock runs low;
-  - who is online, or when they were last seen, and where (world and place
-    name), optionally as markers on the world map;
-  - each member's inventory, equipment, rune pouch, quiver and seed vault;
-  - "Since you last played": members' drops and new collection log slots.
+  - a "who has what" list of the items members choose to share.
+
+The Group Ironman features (group banks, the storage log, group stats, "Who
+has it?" and `::find`, drops, the world map) moved to the separate **GIM
+Utilities** plugin. If you had any of them on, Build Guard says so once in
+chat; your old settings are left alone and no longer read.
 
 Build Guard only warns. It never blocks a click or acts for you, and it makes
 no network connections of its own; party data goes through RuneLite's Party
@@ -38,7 +31,7 @@ On Windows, double-click `tools/windows/Run-BuildGuard.cmd` (or the copy on
 the release page). It fetches Java if needed and starts RuneLite with Build
 Guard loaded. Elsewhere, run `./gradlew run`. Log in with RuneLite's Jagex
 account panel, type your rules into Build Guard's settings (e.g.
-`Defence: 1, Prayer: none`), and to use the group features join the same
+`Defence: 1, Prayer: none`), and to share builds join the same
 RuneLite Party as your friends and turn on *Share build with party*.
 
 **Full steps, settings and what to test: [SETUP.md](SETUP.md).**

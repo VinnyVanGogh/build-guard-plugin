@@ -182,6 +182,15 @@ names only, worn and carried, never the bank, and only with its own switch on.
 All three are **off by default**, and with build sharing off the client sends
 no message at all (`PartyOutboxTest.optedOutMemberSendsNothing`).
 
+### GIM parts 2, 3 and `::find`: moved out (2026-11-04)
+
+The Board split the Group Ironman features into their own plugin, GIM
+Utilities (repo `group-ironman-plugin`). The two addenda below are kept as the
+record of why those features were allowed; the code they cover is no longer in
+Build Guard. Items #5 to #7 above (build sharing) stay in Build Guard. The
+retired `group*` config keys are listed in `GimMoved.LEGACY_KEYS` and must not
+be reused.
+
 ### Phase 0 addendum — GIM part 2 (2026-11-03)
 
 Asked for by the Board from the group's chat ("being able to see groups

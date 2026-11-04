@@ -39,7 +39,6 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
-import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PartyChanged;
@@ -59,12 +58,13 @@ import net.runelite.client.ui.NavigationButton;
  *
  * <p>What is wired so far: the player's build rules (typed into the config
  * panel, read by {@link RuleText}), a chat warning when the selected attack
- * style trains a skill those rules cap, and the opt-in group features over
+ * style trains a skill those rules cap, and the opt-in build sharing over
  * RuneLite Party: each member's rules and levels, the at-risk line, and a
  * "who has what" gear list. The Group Ironman extras (banks, the storage log,
- * live stats, search, storage minimums) live in {@link GroupService}, which
- * this plugin registers on the event bus. Party traffic goes only through RuneLite's own
- * {@link PartyService}; this plugin makes no network calls of its own.
+ * live stats, search, {@code ::find}) moved to the GIM Utilities plugin; players
+ * who had them on get one chat note, see {@link GimMoved}. Party traffic goes
+ * only through RuneLite's own {@link PartyService}; this plugin makes no network
+ * calls of its own.
  *
  * <p>The quest verdict, quest-start warning and lamp facades are still stubs
  * and still throw: see {@code SkeletonStubsTest}.
@@ -73,7 +73,7 @@ import net.runelite.client.ui.NavigationButton;
 @PluginDescriptor(
 	name = "Build Guard",
 	description = "Warns before a quest, lamp or activity gives XP that breaks a capped account's build",
-	tags = {"build", "pure", "zerker", "skiller", "quest", "lamp", "xp", "party", "group", "gim"}
+	tags = {"build", "pure", "zerker", "skiller", "quest", "lamp", "xp", "party", "group"}
 )
 public class BuildGuardPlugin extends Plugin
 {
@@ -108,13 +108,7 @@ public class BuildGuardPlugin extends Plugin
 	private ItemManager itemManager;
 
 	@Inject
-	private EventBus eventBus;
-
-	@Inject
-	private GroupService group;
-
-	@Inject
-	private MemberMapMarkers markers;
+	private ConfigManager configManager;
 
 	private final PartyRoster roster = new PartyRoster();
 	private BuildGuardPartyPanel panel;
@@ -130,6 +124,7 @@ public class BuildGuardPlugin extends Plugin
 	private volatile String lastSent;
 	private volatile boolean dirty;
 	private int ticksSinceSend = SEND_INTERVAL_TICKS;
+	private volatile boolean gimNoticePending;
 
 	@Provides
 	BuildGuardConfig provideConfig(ConfigManager configManager)
@@ -141,9 +136,8 @@ public class BuildGuardPlugin extends Plugin
 	protected void startUp()
 	{
 		wsClient.registerMessage(BuildGuardPartyMessage.class);
-		wsClient.registerMessage(BuildGuardGroupMessage.class);
-		eventBus.register(group);
-		group.startUp(this::redraw);
+		gimNoticePending = !config.gimMovedNoticeShown()
+			&& GimMoved.hadGimOn(key -> configManager.getConfiguration(BuildGuardConfig.GROUP, key));
 		panel = new BuildGuardPartyPanel();
 		navButton = NavigationButton.builder()
 			.tooltip("Build Guard: party")
@@ -157,6 +151,7 @@ public class BuildGuardPlugin extends Plugin
 		{
 			if (client.getGameState() == GameState.LOGGED_IN)
 			{
+				showGimNotice();
 				refreshStyleRisk();
 				refreshGear();
 			}
@@ -167,10 +162,6 @@ public class BuildGuardPlugin extends Plugin
 	protected void shutDown()
 	{
 		wsClient.unregisterMessage(BuildGuardPartyMessage.class);
-		wsClient.unregisterMessage(BuildGuardGroupMessage.class);
-		eventBus.unregister(group);
-		group.shutDown();
-		markers.clear();
 		clientToolbar.removeNavigation(navButton);
 		roster.clear();
 		rules = Collections.emptyList();
@@ -190,7 +181,6 @@ public class BuildGuardPlugin extends Plugin
 			return;
 		}
 		reloadRules();
-		group.reloadConfig();
 		updateNavButton();
 		lastSent = null;
 		clientThread.invokeLater(() ->
@@ -241,6 +231,7 @@ public class BuildGuardPlugin extends Plugin
 	{
 		if (event.getGameState() == GameState.LOGGED_IN)
 		{
+			showGimNotice();
 			dirty = true;
 		}
 	}
@@ -276,7 +267,6 @@ public class BuildGuardPlugin extends Plugin
 	public void onPartyChanged(PartyChanged event)
 	{
 		roster.clear();
-		group.onPartyChanged();
 		lastSent = null;
 		dirty = true;
 		redraw();
@@ -317,7 +307,7 @@ public class BuildGuardPlugin extends Plugin
 		{
 			roster.clear();
 		}
-		if (config.partyShareBuild() || group.anyOn())
+		if (config.partyShareBuild())
 		{
 			clientToolbar.addNavigation(navButton);
 		}
@@ -495,22 +485,23 @@ public class BuildGuardPlugin extends Plugin
 		{
 			return;
 		}
-		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(partyService.isInParty(), roster,
-			group.roster(), group.lookup, group.switches(), group.regions(), group.since(), group.self());
+		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(partyService.isInParty(), roster);
 		SwingUtilities.invokeLater(() -> p.render(view));
-		updateMarkers();
 	}
 
-	private void updateMarkers()
+	/** Client thread, logged in. Shows the "moved" note once, to players who had Group Ironman features on. */
+	private void showGimNotice()
 	{
-		if (config.groupWorldMap() && config.groupShareStats() && partyService.isInParty())
+		if (!gimNoticePending)
 		{
-			markers.update(group.roster().onlineStats(System.currentTimeMillis()), group.self());
+			return;
 		}
-		else
-		{
-			markers.clear();
-		}
+		gimNoticePending = false;
+		config.gimMovedNoticeShown(true);
+		chatMessageManager.queue(QueuedMessage.builder()
+			.type(ChatMessageType.GAMEMESSAGE)
+			.runeLiteFormattedMessage(GimMoved.MESSAGE)
+			.build());
 	}
 
 	private static boolean containsSkill(List<BuildRule> list, String skill)
