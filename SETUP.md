@@ -165,6 +165,20 @@ Log in and join a party exactly as in steps 4 and 5 above.
 ./gradlew run       # launches a developer client with the plugin side-loaded
 ```
 
+Development builds use the newest RuneLite release (`latest.release`) and
+re-check repo.runelite.net on every build, so the dev client, and the Plugin
+Hub plugins loaded in it, are always current. `test` and `run` print the
+client they resolved, e.g. `RuneLite client: 1.13.6 (requested latest.release)`.
+A new RuneLite release can therefore break the build on a day nothing in this
+repo changed; to compare against a known client, pin it for one build:
+
+```sh
+./gradlew build -PruneLiteVersion=1.13.5
+```
+
+This only affects development. The Plugin Hub replaces `build.gradle` when it
+builds a release.
+
 The Windows launcher's checksum step has its own test, runnable with
 PowerShell 7 on any OS:
 
