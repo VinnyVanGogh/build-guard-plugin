@@ -13,6 +13,9 @@
   delete it if you like.
 - Kept: build rules, the attack-style warning, and build sharing over
   RuneLite Party (rules, at-risk line, gear list).
+- Development: builds now use the newest RuneLite release, re-checked on
+  every build, and print the resolved client version. Pin one with
+  `-PruneLiteVersion=<version>`. No effect on Plugin Hub releases.
 
 ## Earlier (never released)
 

@@ -13,14 +13,30 @@ repositories {
 	mavenCentral()
 }
 
-// Pinned, not 'latest.release' as the upstream example-plugin ships it. The
-// Plugin Hub manifest points at one commit of this repo, so the build that
-// commit produces has to be reproducible; a floating dependency means a build
-// that passed yesterday can fail today for reasons nothing in this repo
-// changed. Bump deliberately, checking:
+// Dev builds float on the newest RuneLite release, the same 'latest.release'
+// the upstream example-plugin ships. This only affects development: the Plugin
+// Hub replaces build.gradle at submission (build=standard) and builds against
+// its own client, so a release is never built from this value.
+//
+// Why float: Plugin Hub plugins loaded in the dev client follow the client
+// version, so an old pin keeps them on old builds too. Floating means
+// ./gradlew run shows this plugin beside the newest everything else.
+//
+// Trade-off: a RuneLite release can break the build on a day nothing in this
+// repo changed. To compare against a known client (bisect), pin it:
+//   ./gradlew build -PruneLiteVersion=1.13.5
+// Published versions:
 //   https://repo.runelite.net/net/runelite/client/maven-metadata.xml
-def runeLiteVersion = '1.13.5'
+def runeLiteVersion = project.findProperty('runeLiteVersion') ?: 'latest.release'
 def pluginMainClass = 'com.vinnyvangogh.buildguard.BuildGuardPluginTest'
+
+// Re-check repo.runelite.net for a newer release on every build instead of
+// Gradle's default 24h cache of dynamic versions. Only the RuneLite
+// dependencies are dynamic (everything else is a fixed version), so this
+// changes nothing else. --offline still resolves from the local cache.
+configurations.configureEach {
+	resolutionStrategy.cacheDynamicVersionsFor 0, 'seconds'
+}
 
 dependencies {
 	compileOnly group: 'net.runelite', name:'client', version: runeLiteVersion
@@ -44,7 +60,28 @@ tasks.withType(JavaCompile).configureEach {
 	options.release.set(11)
 }
 
+// Prints which RuneLite client this build resolved, so a failure on a day
+// nothing here changed says which release it was. Has no outputs, so it is
+// never up to date and prints on every test and run.
+tasks.register('printRuneLiteVersion') {
+	group = 'help'
+	description = 'Prints the RuneLite client version this build resolved.'
+	def requested = runeLiteVersion
+	def classpath = configurations.testRuntimeClasspath
+	doLast {
+		def client = classpath.incoming.resolutionResult.allComponents
+			.collect { it.moduleVersion }
+			.find { it != null && it.group == 'net.runelite' && it.name == 'client' }
+		println "RuneLite client: ${client?.version ?: 'not resolved'} (requested ${requested})"
+	}
+}
+
+tasks.named('test') {
+	dependsOn 'printRuneLiteVersion'
+}
+
 tasks.register('run', JavaExec) {
+	dependsOn 'printRuneLiteVersion'
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = pluginMainClass
 
