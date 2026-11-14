@@ -1,5 +1,11 @@
 # Release draft: `gim-test-1` (not published)
 
+> **Superseded (2026-11-04).** The Group Ironman features moved to the GIM
+> Utilities plugin (repo `group-ironman-plugin`), and its own friend-test
+> launcher downloads tag `gim-test-1` from that repo. Do not tag this repo
+> `gim-test-1`: Build Guard from this commit on has no Group Ironman features.
+> Kept for the launcher pin comment in `tools/windows/Run-BuildGuard.cmd`.
+
 Draft notes for a GitHub **pre-release** the Board can publish when the group
 is ready to test. Nothing here has been published or tagged.
 
