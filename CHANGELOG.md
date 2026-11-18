@@ -1,23 +1,26 @@
 # Changelog
 
-## Unreleased
+All notable changes to this project will be documented in this file.
 
-- **Removed: the Group Ironman features.** Group banks, the storage log and
-  storage minimums, group stats, members online and on the world map, items,
-  rune pouch / quiver / seed vault, drops and collection log, "Who has it?"
-  and `::find` moved to the GIM Utilities plugin. Their settings (`group*`)
-  are no longer declared, so they are ignored; the stored values are left in
-  your profile untouched. Players who had any of them on get a one-time chat
-  line: "Build Guard: Group Ironman features moved to the GIM Utilities plugin."
-  `.runelite/build-guard/group-cache.json` is no longer read or written;
-  delete it if you like.
-- Kept: build rules, the attack-style warning, and build sharing over
-  RuneLite Party (rules, at-risk line, gear list).
-- Development: builds now use the newest RuneLite release, re-checked on
-  every build, and print the resolved client version. Pin one with
-  `-PruneLiteVersion=<version>`. No effect on Plugin Hub releases.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Earlier (never released)
+## [Unreleased]
 
-- `::find <item>` chat command and "Who has it?" storage history (since moved
-  to GIM Utilities, see above).
+### Added
+
+- Opt-in build sharing over RuneLite Party (per-member build rules, current levels in ruled skills, at-risk attack-style line, and shared gear list), local chat warnings when the selected attack style trains a capped skill, and the Windows launcher (`tools/windows/Run-BuildGuard.cmd`) with SHA-256 checksum tests (#2).
+- Group Ironman party tracking for member banks, group storage activity log, member stats with boost/drain tracking, "Who has it?" search, low-stock storage minimums, and `.runelite/build-guard/group-cache.json` persistence (#3; moved to GIM Utilities in #6).
+- Group Ironman party tracking for member inventory and equipment, rune pouch / Dizana's quiver / seed vault snapshots, notable drops and collection log notifications, online presence with world and region names, and world map markers (#4; moved to GIM Utilities in #6).
+- `::find <item>` local chat command and panel storage history showing current item holders and recent group storage changes (#5; moved to GIM Utilities in #6).
+
+### Changed
+
+- Development builds now resolve the newest RuneLite release (`latest.release`) on every build (`cacheDynamicVersionsFor 0, 'seconds'`), print the resolved client version before `test` and `run`, and support pinning with `-PruneLiteVersion=<version>` (#7).
+
+### Fixed
+
+- Developer client launch crash (`./gradlew run` exiting with code 255 after ~12s on RuneLite 1.12.39) by updating the RuneLite client version to 1.13.5 (#6).
+
+### Removed
+
+- Group Ironman features (group banks, storage log and minimums, group stats, online presence and world map markers, items and containers, drops and collection log, "Who has it?", `::find`, and `.runelite/build-guard/group-cache.json`) moved to the GIM Utilities plugin; retired `group*` config keys are no longer declared, stored profile values are left untouched, and players who had any enabled receive a one-time in-game chat notice (#6).
