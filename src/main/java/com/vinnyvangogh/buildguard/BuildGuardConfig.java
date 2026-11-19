@@ -24,6 +24,12 @@ public interface BuildGuardConfig extends Config
 	/** Frozen. See the class javadoc. */
 	String GROUP = "build-guard";
 
+	/** Hidden key holding the last update-notes stamp handled ({@link UpdateNotes}). */
+	String LAST_SEEN_VERSION = "lastSeenVersion";
+
+	/** The "Show what's new" switch, which the plugin unticks after posting. */
+	String WHATS_NEW_KEY = "showWhatsNew";
+
 	@ConfigSection(
 		name = "Display",
 		description = "What is shown and where",
@@ -73,6 +79,42 @@ public interface BuildGuardConfig extends Config
 	default boolean warnAttackStyle()
 	{
 		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showUpdateNotes",
+		name = "Show update notes in chat",
+		description = "After the plugin updates, say what is new in the game chat once, on your next login.",
+		section = displaySection,
+		position = 3
+	)
+	default boolean showUpdateNotes()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = WHATS_NEW_KEY,
+		name = "Show what's new",
+		description = "Tick to post the update notes in the game chat now. It unticks itself.",
+		section = displaySection,
+		position = 4
+	)
+	default boolean showWhatsNew()
+	{
+		return false;
+	}
+
+	/** The last version stamp whose update notes were handled; written by the plugin, never shown. */
+	@ConfigItem(
+		keyName = LAST_SEEN_VERSION,
+		name = "",
+		description = "",
+		hidden = true
+	)
+	default String lastSeenVersion()
+	{
+		return "";
 	}
 
 	@ConfigItem(

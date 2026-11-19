@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Group Ironman party tracking for member inventory and equipment, rune pouch / Dizana's quiver / seed vault snapshots, notable drops and collection log notifications, online presence with world and region names, and world map markers (#4; moved to GIM Utilities in #6).
 - `::find <item>` local chat command and panel storage history showing current item holders and recent group storage changes (#5; moved to GIM Utilities in #6).
 
+- "What's new" update notes: the first login after an update posts what changed to the chat console (local only, once per version; setting "Show update notes in chat", default on), a one-line welcome on a fresh install, a "Show what's new" switch in the settings, and dev builds show the notes again whenever the build's git commit changes. Plugin version is now `0.1.0` in `runelite-plugin.properties` (RUNELITE-449).
+
 ### Changed
 
 - Development builds now resolve the newest RuneLite release (`latest.release`) on every build (`cacheDynamicVersionsFor 0, 'seconds'`), print the resolved client version before `test` and `run`, and support pinning with `-PruneLiteVersion=<version>` (#7).

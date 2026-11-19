@@ -81,6 +81,10 @@ public class GimMovedTest
 	{
 		Set<String> expected = new HashSet<>(KEPT_KEYS);
 		expected.add(GimMoved.NOTICE_KEY);
+		// Update notes (RUNELITE-449): the setting, the button, the stored stamp.
+		expected.add("showUpdateNotes");
+		expected.add(BuildGuardConfig.WHATS_NEW_KEY);
+		expected.add(BuildGuardConfig.LAST_SEEN_VERSION);
 		assertEquals(expected, declaredKeys());
 	}
 

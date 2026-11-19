@@ -76,6 +76,33 @@ tasks.register('printRuneLiteVersion') {
 	}
 }
 
+// Stamps dev builds with the git commit they were made from, so the plugin
+// shows its "what's new" notes again whenever the commit changes. Dev-only:
+// the Plugin Hub replaces this file, so a release has no build-info.properties
+// and the notes key on the version alone. Empty when git is unavailable.
+def buildInfoDir = layout.buildDirectory.dir('generated/buildinfo')
+def gitCommit = providers.exec {
+	commandLine 'git', 'rev-parse', '--short', 'HEAD'
+	ignoreExitValue = true
+}.standardOutput.asText.map { it.trim() }.orElse('')
+
+tasks.register('writeBuildInfo') {
+	def outDir = buildInfoDir
+	def commit = gitCommit
+	inputs.property('commit', commit)
+	outputs.dir(outDir)
+	doLast {
+		def dir = outDir.get().dir('com/vinnyvangogh/buildguard').asFile
+		dir.mkdirs()
+		new File(dir, 'build-info.properties').text = "commit=${commit.get()}\n"
+	}
+}
+
+sourceSets.main.resources.srcDir(buildInfoDir)
+tasks.named('processResources') {
+	dependsOn 'writeBuildInfo'
+}
+
 tasks.named('test') {
 	dependsOn 'printRuneLiteVersion'
 }

@@ -36,6 +36,8 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.chat.ChatColorType;
+import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
@@ -126,6 +128,9 @@ public class BuildGuardPlugin extends Plugin
 	private int ticksSinceSend = SEND_INTERVAL_TICKS;
 	private volatile boolean gimNoticePending;
 
+	/** Whether this start found the player logged in: with no stored stamp, a fresh install (UpdateNotes). */
+	private volatile boolean startedLoggedIn;
+
 	@Provides
 	BuildGuardConfig provideConfig(ConfigManager configManager)
 	{
@@ -147,10 +152,13 @@ public class BuildGuardPlugin extends Plugin
 			.build();
 		reloadRules();
 		updateNavButton();
+		// Installed or turned on mid-session: no LOGGED_IN is coming, so say it now.
+		startedLoggedIn = client.getGameState() == GameState.LOGGED_IN;
 		clientThread.invokeLater(() ->
 		{
 			if (client.getGameState() == GameState.LOGGED_IN)
 			{
+				postUpdateNotes();
 				showGimNotice();
 				refreshStyleRisk();
 				refreshGear();
@@ -178,6 +186,15 @@ public class BuildGuardPlugin extends Plugin
 	{
 		if (!BuildGuardConfig.GROUP.equals(event.getGroup()))
 		{
+			return;
+		}
+		if (BuildGuardConfig.WHATS_NEW_KEY.equals(event.getKey()))
+		{
+			if ("true".equals(event.getNewValue()))
+			{
+				configManager.setConfiguration(BuildGuardConfig.GROUP, BuildGuardConfig.WHATS_NEW_KEY, false);
+				clientThread.invokeLater(this::showWhatsNew);
+			}
 			return;
 		}
 		reloadRules();
@@ -231,6 +248,7 @@ public class BuildGuardPlugin extends Plugin
 	{
 		if (event.getGameState() == GameState.LOGGED_IN)
 		{
+			postUpdateNotes();
 			showGimNotice();
 			dirty = true;
 		}
@@ -487,6 +505,53 @@ public class BuildGuardPlugin extends Plugin
 		}
 		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(partyService.isInParty(), roster);
 		SwingUtilities.invokeLater(() -> p.render(view));
+	}
+
+	/**
+	 * Client thread, logged in. Posts the "what's new" lines once per stamp
+	 * (version, plus the commit in a dev build), and stores the stamp as seen
+	 * even with the setting off, so turning it on later does not bring back notes
+	 * for an update long past.
+	 */
+	private void postUpdateNotes()
+	{
+		final String commit = BuildInfo.commit();
+		final String lastSeen = config.lastSeenVersion();
+		if (!UpdateNotes.needsRecord(lastSeen, commit))
+		{
+			return;
+		}
+		configManager.setConfiguration(BuildGuardConfig.GROUP, BuildGuardConfig.LAST_SEEN_VERSION,
+			UpdateNotes.stamp(commit));
+		consoleLines(UpdateNotes.toShow(lastSeen, config.showUpdateNotes(), startedLoggedIn, commit));
+		// Only the first login after the start can be a fresh install.
+		startedLoggedIn = false;
+	}
+
+	/** Client thread. The "Show what's new" switch: the full list, whatever was seen. */
+	private void showWhatsNew()
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		consoleLines(UpdateNotes.all(BuildInfo.commit()));
+	}
+
+	/** Local only: console lines nobody else sees, nothing typed or sent. */
+	private void consoleLines(List<String> lines)
+	{
+		for (int i = 0; i < lines.size(); i++)
+		{
+			String message = new ChatMessageBuilder()
+				.append(i == 0 ? ChatColorType.HIGHLIGHT : ChatColorType.NORMAL)
+				.append(lines.get(i))
+				.build();
+			chatMessageManager.queue(QueuedMessage.builder()
+				.type(ChatMessageType.CONSOLE)
+				.runeLiteFormattedMessage(message)
+				.build());
+		}
 	}
 
 	/** Client thread, logged in. Shows the "moved" note once, to players who had Group Ironman features on. */
