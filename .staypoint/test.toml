@@ -1,0 +1,8 @@
+# Full-suite regression gate (StayPoint docs/test-suite.md).
+# One Gradle stack: ./gradlew --no-daemon --offline test, JUnit 4 under src/test/java.
+suite = "required"
+
+[[commands]]
+name      = "gradle"
+runner    = "gradle_test"
+timeout_s = 900
