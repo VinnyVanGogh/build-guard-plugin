@@ -1,13 +1,9 @@
 package com.vinnyvangogh.buildguard;
 
 import java.io.ByteArrayInputStream;
-import java.io.Reader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Properties;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -23,17 +19,6 @@ public class UpdateNotesTest
 	private static final String NEVER_SEEN = "";
 	private static final String RELEASE = "";
 	private static final String DEV = "abc1234";
-
-	@Test
-	public void versionIsThePluginPropertiesVersion() throws Exception
-	{
-		final Properties properties = new Properties();
-		try (Reader reader = Files.newBufferedReader(Paths.get("runelite-plugin.properties")))
-		{
-			properties.load(reader);
-		}
-		assertEquals(properties.getProperty("version"), UpdateNotes.VERSION);
-	}
 
 	@Test
 	public void anUpdateShowsTheTitleThenTheNotes()

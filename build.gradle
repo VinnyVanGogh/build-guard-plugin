@@ -81,10 +81,20 @@ tasks.register('printRuneLiteVersion') {
 // the Plugin Hub replaces this file, so a release has no build-info.properties
 // and the notes key on the version alone. Empty when git is unavailable.
 def buildInfoDir = layout.buildDirectory.dir('generated/buildinfo')
-def gitCommit = providers.exec {
-	commandLine 'git', 'rev-parse', '--short', 'HEAD'
-	ignoreExitValue = true
-}.standardOutput.asText.map { it.trim() }.orElse('')
+def gitCommit = providers.provider {
+	try
+	{
+		return providers.exec {
+			commandLine 'git', 'rev-parse', '--short', 'HEAD'
+			ignoreExitValue = true
+		}.standardOutput.asText.get().trim()
+	}
+	catch (Exception ignored)
+	{
+		// No git binary on this machine: build without a commit stamp.
+		return ''
+	}
+}
 
 tasks.register('writeBuildInfo') {
 	def outDir = buildInfoDir

@@ -23,7 +23,11 @@ import java.util.List;
  */
 final class UpdateNotes
 {
-	/** Must match {@code version} in runelite-plugin.properties (UpdateNotesTest). */
+	/**
+	 * The release version, the source of truth for the "what's new" stamp.
+	 * Bumped by hand each release; runelite-plugin.properties leaves its
+	 * {@code version} empty because the Plugin Hub fills that in.
+	 */
 	static final String VERSION = "0.1.0";
 
 	/** Where the settings are, as the settings panel titles them. */
