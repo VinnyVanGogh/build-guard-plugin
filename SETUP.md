@@ -36,6 +36,13 @@ rather than guessed at.
 a red chat line when the selected style trains a skill you capped. A hard cap
 warns once you have reached it; "no XP" always warns.
 
+**Show update notes in chat** (on by default): the first login after the
+plugin updates posts what changed to your game chat, once per version, visible
+only to you. A fresh install gets a one-line welcome instead. Development
+builds show the notes again whenever the build's git commit changes.
+
+**Show what's new**: tick it to post the update notes now. It unticks itself.
+
 **Group (RuneLite Party)**, all off by default:
 
 | Setting | What it sends to your party |
@@ -139,6 +146,9 @@ Log in and join a party exactly as in steps 4 and 5 above.
   under "Who has what" within a few seconds.
 - Turn **Share build with party** off: your friends' panels should stop
   updating for you, and your own Build Guard panel disappears.
+- **What's new.** Tick *Show what's new* in the settings: the notes appear in
+  your chat and the box unticks itself. With *Show update notes in chat* off,
+  nothing appears on login.
 - **Moved note.** On a profile that ran an older test build with a Group
   Ironman switch on (e.g. *Share bank*), log in: one chat line
   `Build Guard: Group Ironman features moved to the GIM Utilities plugin.`

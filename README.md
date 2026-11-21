@@ -2,8 +2,9 @@
 
 Warns before a quest, lamp or activity gives XP that breaks a capped account's build
 
-> **Status: early test build.** Not on the Plugin Hub yet. Quest verdicts,
-> the quest-start warning and lamp advice are planned, not wired up.
+> **Status: early test build (0.1.0).** Not on the Plugin Hub yet. Today it
+> covers attack-style warnings and party build sharing. Quest verdicts, the
+> quest-start warning and lamp advice are planned, not wired up.
 
 ## Features
 
@@ -15,6 +16,9 @@ Warns before a quest, lamp or activity gives XP that breaks a capped account's b
   - every member's caps and current levels in one side panel;
   - an "at risk" line when a member's style is about to give them capped XP;
   - a "who has what" list of the items members choose to share.
+- **"What's new" notes in chat:** the first login after an update says what
+  changed, once per version, local to you. Turn it off with *Show update notes
+  in chat*, or re-read it any time with *Show what's new*.
 
 The Group Ironman features (group banks, the storage log, group stats, "Who
 has it?" and `::find`, drops, the world map) moved to the separate **GIM
@@ -35,6 +39,11 @@ account panel, type your rules into Build Guard's settings (e.g.
 RuneLite Party as your friends and turn on *Share build with party*.
 
 **Full steps, settings and what to test: [SETUP.md](SETUP.md).**
+
+## Support
+
+If Build Guard is useful to you, you can sponsor the author through the
+**Sponsor** button on the GitHub repo. Entirely optional.
 
 ## License
 
