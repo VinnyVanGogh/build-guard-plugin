@@ -1,42 +1,30 @@
 # Build Guard
 
-Warns before a quest, lamp or activity gives XP that breaks a capped account's build
-
-> **Status: early test build.** Not on the Plugin Hub yet. Quest verdicts,
-> the quest-start warning and lamp advice are planned, not wired up.
+Warns in chat when your selected attack style trains a skill your build rules cap, with optional build sharing over RuneLite Party for groups with pures, zerkers or skillers.
 
 ## Features
 
-- **Your build rules, per skill:** no XP, a hard cap, a soft cap or a goal.
-- **Attack-style warning:** a red chat line when your selected style trains a
-  skill you capped (Controlled or Defensive on a 1 Defence pure, for example).
-- **Build sharing over RuneLite Party**, opt-in and off by default, for a
-  group with pures:
-  - every member's caps and current levels in one side panel;
-  - an "at risk" line when a member's style is about to give them capped XP;
-  - a "who has what" list of the items members choose to share.
+- **Per-skill build rules** (*Build rules*): declare `no xp` (`Prayer: none`), hard level caps (`Defence: 1`), soft caps (`Ranged: soft`) or goals (`Strength: goal 99`).
+- **Attack-style warning** (*Warn on attack style*): prints a red line in game chat when you switch to an attack style (including Longrange and defensive autocast) that trains a `no xp` skill or a hard-capped skill at or above its cap.
+- **Party build sharing** (*Share build with party*, *Tell party when at risk*, *Share gear list* — all off by default): adds the **Build Guard: party** side panel over RuneLite's built-in Party service:
+  - **Builds:** each sharing member's rules and real levels in those skills;
+  - **At risk:** a line when a member's selected attack style threatens one of their caps;
+  - **Who has what:** worn and inventory item names shared by members (never bank items).
+- **Update notes in chat** (*Show update notes in chat*, *Show what's new*): posts a short local summary once after an update, with a toggle to print it again on demand.
 
-The Group Ironman features (group banks, the storage log, group stats, "Who
-has it?" and `::find`, drops, the world map) moved to the separate **GIM
-Utilities** plugin. If you had any of them on, Build Guard says so once in
-chat; your old settings are left alone and no longer read.
+## Limits and privacy
 
-Build Guard only warns. It never blocks a click or acts for you, and it makes
-no network connections of its own; party data goes through RuneLite's Party
-service.
+Build Guard only warns. It never blocks clicks, hides buttons or changes styles for you, and today it checks **selected attack styles only** (not quest rewards, XP lamps or item equip requirements). It makes no third-party network connections; party messages travel only through RuneLite's Party service when you turn sharing on.
+
+Group Ironman banks, storage logs, group stats and `::find` live in the separate **GIM Utilities** plugin.
 
 ## Quick start
 
-On Windows, double-click `tools/windows/Run-BuildGuard.cmd` (or the copy on
-the release page). It fetches Java if needed and starts RuneLite with Build
-Guard loaded. Elsewhere, run `./gradlew run`. Log in with RuneLite's Jagex
-account panel, type your rules into Build Guard's settings (e.g.
-`Defence: 1, Prayer: none`), and to share builds join the same
-RuneLite Party as your friends and turn on *Share build with party*.
+1. Install **Build Guard** from RuneLite's **Plugin Hub**, open **Configure Build Guard**, and enter your rules in **Build rules** (for example `Defence: 1, Prayer: none`).
+2. To share builds with your group, join the same party in RuneLite's **Party** panel and turn on **Share build with party**.
 
-**Full steps, settings and what to test: [SETUP.md](SETUP.md).**
+Full settings reference, party details, limitations and source builds: **[SETUP.md](SETUP.md)**.
 
 ## License
 
-BSD-2-Clause. See [LICENSE](LICENSE) and
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+BSD-2-Clause. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
