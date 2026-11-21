@@ -1,196 +1,146 @@
-# Build Guard: setup and testing
+# Build Guard: setup and reference
 
-Everything needed to install, configure and test Build Guard. For what the
-plugin is, see the [README](README.md).
+Everything needed to configure, verify and build Build Guard. For an overview of what the plugin does, see the [README](README.md).
 
+- [Getting started](#getting-started)
 - [Settings](#settings)
-- [Testing with friends](#testing-with-friends)
-  - [Testing with friends (Windows)](#testing-with-friends-windows)
-  - [Testing with friends (macOS / Linux, or from a checkout)](#testing-with-friends-macos--linux-or-from-a-checkout)
-  - [What to look at](#what-to-look-at)
+  - [Display](#display)
+  - [Build rules syntax](#build-rules-syntax)
+  - [Group (RuneLite Party)](#group-runelite-party)
+  - [Group Ironman migration note](#group-ironman-migration-note)
+- [Party side panel](#party-side-panel)
+- [What to verify](#what-to-verify)
 - [Limitations](#limitations)
 - [Building and tests](#building-and-tests)
+  - [Windows checkout launcher](#windows-checkout-launcher)
+
+## Getting started
+
+1. Install **Build Guard** from RuneLite's **Plugin Hub** panel (or run a developer build from source; see [Building and tests](#building-and-tests)).
+2. Open **Configure Build Guard** and type your account's caps into **Build rules** (for example `Defence: 1, Prayer: none`).
+3. **Optional — share builds with a group:**
+   - Open RuneLite's built-in **Party** sidebar panel (enable **Party** in the plugin list if it is hidden). One person clicks **Create party** and shares the passphrase; everyone else clicks **Join party** and enters that passphrase.
+   - In **Configure Build Guard → Group (RuneLite Party)**, each member turns on **Share build with party** (plus **Tell party when at risk** and **Share gear list** if wanted).
+   - Open the **Build Guard: party** sidebar panel (orange shield icon) to see everyone's rules and status.
 
 ## Settings
 
-**Build rules** is a text box. One rule per line, or separated by commas:
+Settings live in **Configure Build Guard** under two sections (`build-guard` config group).
 
-```
+### Display
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Enabled** | On | Reserved for turning the on-screen readout on and off without disabling the plugin. Has no effect today; use **Warn on attack style** and **Share build with party** to toggle active features. |
+| **Build rules** | *(empty)* | Your per-skill limits, one `Skill: limit` per line or separated by commas (see [Build rules syntax](#build-rules-syntax)). |
+| **Warn on attack style** | On | Prints a red game-chat warning when your selected attack style trains a skill your rules cap. Does nothing until **Build rules** contains at least one blocking rule (`no xp` or a hard cap). |
+| **Show update notes in chat** | On | Prints what changed in the chat console (local only) once on your first login after an update, or a one-line welcome when installed while already logged in. Turning this off still marks the version as seen so old notes do not replay later. |
+| **Show what's new** | Off | Tick while logged in to post the current version's update notes to the chat console immediately. Unticks itself right after posting. |
+
+### Build rules syntax
+
+Enter one rule per line, or separate rules with commas:
+
+```text
 Defence: 1
 Prayer: none
 Strength: goal 99
 Ranged: soft
 ```
 
-| You type | Means |
-| --- | --- |
-| `Defence: 1` | hard cap: Defence must stay at level 1 |
-| `Prayer: none` (or `no xp`) | no XP at all in Prayer |
-| `Strength: goal 99` | a goal; informs, never warns |
-| `Ranged: soft` | soft cap; informs, never warns |
+| You type | Rule type | Panel label | Warns on attack style? |
+| --- | --- | --- | --- |
+| `Defence: 1` (or `Defence: cap 1`, levels `1`–`99`) | Hard cap | `capped at 1` | Yes, once your real level reaches the cap |
+| `Prayer: none` (or `no xp`, `noxp`) | No XP | `no xp at all` | Always |
+| `Strength: goal 99` (levels `1`–`99`) | Goal | `goal 99` | Never (informational only) |
+| `Ranged: soft` | Soft cap | `warns, never blocks` | Never (informational only) |
 
-A line that does not parse (a misspelt skill, a missing colon) is ignored
-rather than guessed at.
+- Skill names are case-insensitive and use Old School RuneScape spelling (`Defence`, not `Defense`).
+- If the same skill appears more than once, the later entry wins.
+- Entries that do not parse (unknown skill, missing colon, level outside `1`–`99`, or `0` instead of `none`) are ignored rather than guessed at.
+- Attack-style checks inspect your equipped weapon category, selected combat mode and defensive autocast (`Accurate`, `Aggressive`, `Defensive`, `Controlled`, `Ranging`, `Longrange`, `Casting`, `Defensive casting`). Warnings fire on the transition into risk: `Build Guard: Controlled trains Defence (capped at 1). Change attack style before attacking.`
 
-**Warn on attack style** (on by default; does nothing until you enter rules):
-a red chat line when the selected style trains a skill you capped. A hard cap
-warns once you have reached it; "no XP" always warns.
+### Group (RuneLite Party)
 
-**Show update notes in chat** (on by default): the first login after the
-plugin updates posts what changed to your game chat, once per version, visible
-only to you. A fresh install gets a one-line welcome instead. Development
-builds show the notes again whenever the build's git commit changes.
+Every party setting is opt-in and **Off** by default:
 
-**Show what's new**: tick it to post the update notes now. It unticks itself.
+| Setting | Default | What it sends to your party |
+| --- | --- | --- |
+| **Share build with party** | Off | Sends your parsed build rules and your real levels in **only** the skills those rules name, and shows the **Build Guard: party** sidebar panel. When off, this client sends nothing and ignores builds from other members. |
+| **Tell party when at risk** | Off | Requires **Share build with party**. Sends which capped skills your current attack style threatens and why (for example `GIM1 is at risk of Defence XP (Controlled attack style)`). |
+| **Share gear list** | Off | Requires **Share build with party**. Sends the canonical names of items you are wearing and carrying in your inventory for **Who has what**. Nothing from your bank is read or sent. |
 
-**Group (RuneLite Party)**, all off by default:
+Each member must turn sharing on in their own client; nobody's client can read another's. Updates are sent over RuneLite's built-in `PartyService` (throttled to at most once every 5 game ticks when state changes, plus when a party member syncs). Build Guard makes no direct HTTP or third-party network connections.
 
-| Setting | What it sends to your party |
-| --- | --- |
-| Share build with party | Your rules, and your levels in only the skills those rules name. Also shows the party panel. Off means this client sends nothing and ignores other members' builds. |
-| Tell party when at risk | Adds a line like "Alex is at risk of Defence XP (Controlled attack style)". |
-| Share gear list | The names of the items you are wearing and carrying, for "who has what". Nothing from your bank. |
+If you turn **Share build with party** off while in a party, your panel closes and your client stops sending; other members keep the last snapshot they received from you until you leave the party.
 
-Each member has to turn sharing on themselves; nobody's client can read
-another's. Everything travels through RuneLite's own Party service, the same
-one the built-in Party plugin uses. Build Guard makes no network connections of
-its own.
+### Group Ironman migration note
 
-If you turn sharing off while in a party, your client stops sending. Members
-keep the last build they received from you until you leave the party.
+Group banks, the storage log, storage minimums, group stats, online presence, world map markers, rune pouch / quiver / seed vault snapshots, drops, "Who has it?" and `::find` moved to the **GIM Utilities** plugin.
 
-**Group Ironman features moved.** Group banks, the storage log, storage
-minimums, group stats, members online and on the world map, items, rune
-pouch / quiver / seed vault, drops, "Who has it?" and `::find` are now in the
-**GIM Utilities** plugin. If you had any of those switches on (or storage
-minimums set), Build Guard shows one chat line the next time you log in:
-`Build Guard: Group Ironman features moved to the GIM Utilities plugin.` It
-does not show again. Your old settings stay in your profile but Build Guard no
-longer reads them, and it no longer reads or writes
-`.runelite/build-guard/group-cache.json`.
+If your RuneLite profile still has one of those retired `group*` switches enabled (or storage minimums set) from an earlier test build, Build Guard prints one chat line on login: `Build Guard: Group Ironman features moved to the GIM Utilities plugin.` It does not print again. Your old `group*` profile entries are left untouched and unread, and `.runelite/build-guard/group-cache.json` is no longer read or written.
 
-## Testing with friends
+## Party side panel
 
-Until Build Guard is on the Plugin Hub, every member runs a **developer
-build**: a RuneLite window started from this source, with the plugin already
-loaded. It uses your normal RuneLite settings folder (`.runelite` in your
-user folder), so your other plugins and settings come along.
+The **Build Guard: party** button (orange shield icon on the sidebar) is added when **Share build with party** is on and removed when it is off.
 
-### Testing with friends (Windows)
+- When you are not in a party, it prompts you to join one from RuneLite's **Party** panel.
+- When you are in a party with no shared payloads yet, it shows `Nothing shared yet.`
+- Once members share, it renders up to three sections:
+  - **Builds** — one line per member (sorted alphabetically), ordering blocking rules first (`no xp at all`, `capped at N`), then `warns, never blocks` and `goal N`, with current real levels: `GIM1: Prayer no xp at all (now 1), Defence capped at 1 (now 1)` (or `GIM2: no build rules` if sharing with empty rules).
+  - **At risk** — shown when any sharing member with **Tell party when at risk** on has a blocking rule threatened by their selected style: `GIM1 is at risk of Defence XP (Controlled attack style)`.
+  - **Who has what** — shown when at least one member has **Share gear list** on and carries or wears items; groups holders alphabetically under each item name, for example `Rune scimitar: GIM1, GIM2`.
 
-You need nothing installed. You do not need admin rights, and nothing on your
-system is changed: everything goes into `%LOCALAPPDATA%\BuildGuard`.
+## What to verify
 
-1. **Download `Run-BuildGuard.cmd`** from the release page the group was sent
-   (or from `tools/windows/` in this repo).
-2. **Double-click it.** A black window prints its progress:
-   - `[1/3]` finds Java 11 or newer. If you have none, it downloads Eclipse
-     Temurin Java 11 (about 200 MB) and checks its SHA-256 fingerprint
-     against the one written in the launcher before unpacking it. If the
-     fingerprint does not match, it stops.
-   - `[2/3]` downloads the Build Guard source the release was made from.
-   - `[3/3]` builds and starts RuneLite. The first run takes a few minutes
-     while it downloads Gradle and RuneLite. Later runs reuse all of it and
-     start much faster.
-
-   If something fails, the window stays open with the reason in red. Take a
-   screenshot of it.
-3. **If Windows shows "Windows protected your PC"** (SmartScreen): the
-   launcher is a plain text script, not a signed program, so Windows does not
-   recognise it. Click **More info**, then **Run anyway**. You can open the
-   `.cmd` in Notepad first to read exactly what it does. If you see "Windows
-   cannot access the specified file", right-click the file, choose
-   **Properties**, tick **Unblock**, click **OK**, and double-click again.
-4. **Log in, the first time only.** Jagex Accounts cannot type a password
-   into a developer client. Use RuneLite's Jagex account panel instead
-   ([RuneLite wiki: Using Jagex Accounts](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts)):
-   - in the RuneLite window that opened, click the **Jagex account** icon on
-     the right-hand sidebar;
-   - choose to add a Jagex account and log in in the window that opens;
-   - pick your character, then click **Play Now** on the login screen.
-
-   On later runs, pick your character and click **Play Now**.
-
-   If you have an old `.runelite\credentials.properties` file from a
-   previous developer setup, the wiki recommends deleting it.
-5. **Join the same RuneLite Party.** One person opens the built-in **Party**
-   panel on the sidebar (if it is missing, turn on the **Party** plugin in
-   RuneLite's plugin list) and clicks **Create party**, then shares the
-   passphrase it shows. Everyone else clicks **Join party** and types that
-   passphrase. Then everyone turns on **Build Guard → Share build with party**
-   (and the other two switches if they want). The Build Guard party panel (an
-   orange shield on the sidebar) appears once sharing is on.
-
-To stop, close the RuneLite window.
-
-### Testing with friends (macOS / Linux, or from a checkout)
-
-Install a JDK between 11 and 21, then from the repo folder run:
-
-```sh
-./gradlew run
-```
-
-Log in and join a party exactly as in steps 4 and 5 above.
-
-### What to look at
-
-- With `Defence: 1` in your rules, switch your weapon to **Controlled** or
-  **Defensive**: a red Build Guard chat line should appear, once. Switch back
-  to Accurate or Aggressive: no message.
-- In a party with sharing on, your row in the Build Guard panel should read
-  like `Name: Defence capped at 1 (now 1)`, and so should each friend's.
-- With **Tell party when at risk** on, switching to Controlled should add an
-  "at risk" line in everyone's panel.
-- With **Share gear list** on, picking up or equipping an item should show it
-  under "Who has what" within a few seconds.
-- Turn **Share build with party** off: your friends' panels should stop
-  updating for you, and your own Build Guard panel disappears.
-- **What's new.** Tick *Show what's new* in the settings: the notes appear in
-  your chat and the box unticks itself. With *Show update notes in chat* off,
-  nothing appears on login.
-- **Moved note.** On a profile that ran an older test build with a Group
-  Ironman switch on (e.g. *Share bank*), log in: one chat line
-  `Build Guard: Group Ironman features moved to the GIM Utilities plugin.`
-  Log out and back in, or restart: it does not appear again. On a profile
-  that never turned those on: no line at all.
+- Set `Defence: 1` in **Build rules** with **Warn on attack style** on, then switch your weapon to **Controlled** or **Defensive** (or **Longrange** / defensive autocast): one red Build Guard chat warning appears. Switch back to **Accurate** or **Aggressive**: no warning.
+- Tick **Show what's new** while logged in: the update notes print in the chat console and the switch unticks itself.
+- Join a RuneLite Party with **Share build with party** on: your row under **Builds** reads `GIM1: Defence capped at 1 (now 1)`, alongside any party mates (`GIM2`, etc.) with sharing enabled.
+- Enable **Tell party when at risk** and switch to **Controlled**: **At risk** appears in every sharing member's panel.
+- Enable **Share gear list** and equip or pick up an item: it appears under **Who has what** within a few seconds.
+- Turn **Share build with party** off: your **Build Guard: party** sidebar icon disappears and friends' panels stop receiving new updates from you.
+- On a profile that previously enabled a retired `group*` setting, log in once: `Build Guard: Group Ironman features moved to the GIM Utilities plugin.` appears once and does not repeat on later logins.
 
 ## Limitations
 
-- **Quest and lamp warnings are not wired up yet.** The warning today is for
-  attack styles only. It does not see quest rewards, lamps or other XP
-  sources, and it does not stop XP you get anyway.
-- **"Who has what" is a list, not a pure-safety check.** The plugin has no
-  item-requirement data, so it cannot tell you whether an item needs more
-  Defence than you have. It lists only what members chose to share.
-- Party sharing needs everyone to run Build Guard with sharing on. A member
-  without it simply does not appear in the panel.
-- Quest data is bundled at build time, so it is as current as the release
-  and no more.
+- **Attack styles only.** Quest verdicts, quest-start warnings, XP lamp overlays and on-screen XP headroom readouts are not wired up; Build Guard does not warn on quest rewards, lamps, Tears of Guthix or other non-style XP sources.
+- **Warn-only.** Build Guard never blocks clicks, hides combat style buttons or switches styles for you.
+- **Who has what is not a build-safety check.** It lists shared worn and carried item names without checking whether an item requires Defence or another capped skill to equip.
+- **Opt-in per member.** Party members without Build Guard (or with **Share build with party** off) do not appear in the panel.
 
 ## Building and tests
 
+Install a JDK from 11 to 21 (`build.gradle` compiles with `--release 11`), then run:
+
 ```sh
-./gradlew build     # compiles and runs the tests
-./gradlew run       # launches a developer client with the plugin side-loaded
+./gradlew build     # compiles and runs the JUnit test suite
+./gradlew test      # runs unit tests only
+./gradlew run       # launches a developer client with Build Guard and Scenarios (dev) side-loaded
 ```
 
-Development builds use the newest RuneLite release (`latest.release`) and
-re-check repo.runelite.net on every build, so the dev client, and the Plugin
-Hub plugins loaded in it, are always current. `test` and `run` print the
-client they resolved, e.g. `RuneLite client: 1.13.6 (requested latest.release)`.
-A new RuneLite release can therefore break the build on a day nothing in this
-repo changed; to compare against a known client, pin it for one build:
+Jagex Accounts cannot sign in with a username and password on a developer client; use the **Jagex account** button on RuneLite's sidebar instead ([RuneLite wiki: Using Jagex Accounts](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts)).
+
+Development builds float on `latest.release` and re-check `repo.runelite.net` on every run so the developer client and Hub plugins stay current. Both `test` and `run` print the resolved client version first (for example `RuneLite client: 1.13.7 (requested latest.release)`), and dev builds stamp the short git commit (`0.1.0+<commit>`) so update notes re-post whenever `HEAD` changes. To bisect against a specific RuneLite release:
 
 ```sh
 ./gradlew build -PruneLiteVersion=1.13.5
 ```
 
-This only affects development. The Plugin Hub replaces `build.gradle` when it
-builds a release.
+This affects local development only; the Plugin Hub uses `build=standard` and replaces `build.gradle` when packaging releases.
 
-The Windows launcher's checksum step has its own test, runnable with
-PowerShell 7 on any OS:
+To test RuneLite Party sharing across two logged-in accounts on one machine, pass `-PaltHome` so the second client uses a separate `.runelite` directory:
+
+```sh
+./gradlew run -PaltHome=/path/to/alt-home
+```
+
+`./gradlew run` also loads the test-only **Scenarios (dev)** sidebar (`src/test`, excluded from Plugin Hub builds) for firing synthetic `stat`, `varbit`, `varp`, `container` and `chat` events without playing; see [SCENARIOS.md](SCENARIOS.md).
+
+### Windows checkout launcher
+
+If you are running from a local clone or source archive on Windows without a JDK installed, double-click `tools\windows\Run-BuildGuard.cmd` inside the checkout. It requires no admin rights and keeps everything under `%LOCALAPPDATA%\BuildGuard`: if no JDK 11–21 is found, it downloads Eclipse Temurin JDK 11, verifies its pinned SHA-256 checksum before unpacking, and runs `gradlew.bat run` from that checkout. (Keep `Run-BuildGuard.cmd` inside a checkout: running it standalone tries to download the retired `gim-test-1` source tag, which is not published on this repository.)
+
+To run the launcher's SHA-256 checksum tests (requires PowerShell 7 on any OS):
 
 ```sh
 pwsh -NoProfile -File tools/windows/tests/Checksum.Tests.ps1
