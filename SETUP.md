@@ -16,8 +16,8 @@ Everything needed to configure, verify and build Build Guard. For an overview of
 
 ## Getting started
 
-1. Install **Build Guard** from RuneLite's **Plugin Hub** panel (or run a developer build from source; see [Building and tests](#building-and-tests)).
-2. Open **Configure Build Guard** and type your account's caps into **Build rules** (for example `Defence: 1, Prayer: none`).
+1. Build Guard is **not on the RuneLite Plugin Hub yet**, so run it from source: install a JDK 11–21, clone the repository and run `./gradlew run` in it (details, Jagex Account sign-in and the Windows launcher are under [Building and tests](#building-and-tests)). This starts a RuneLite developer client with Build Guard loaded.
+2. In that client, open **Configure Build Guard** and type your account's caps into **Build rules** (for example `Defence: 1, Prayer: none`).
 3. **Optional — share builds with a group:**
    - Open RuneLite's built-in **Party** sidebar panel (enable **Party** in the plugin list if it is hidden). One person clicks **Create party** and shares the passphrase; everyone else clicks **Join party** and enters that passphrase.
    - In **Configure Build Guard → Group (RuneLite Party)**, each member turns on **Share build with party** (plus **Tell party when at risk** and **Share gear list** if wanted).
