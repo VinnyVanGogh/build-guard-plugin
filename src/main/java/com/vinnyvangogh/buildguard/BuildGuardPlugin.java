@@ -74,8 +74,8 @@ import net.runelite.client.ui.NavigationButton;
 @Slf4j
 @PluginDescriptor(
 	name = "Build Guard",
-	description = "Warns before a quest, lamp or activity gives XP that breaks a capped account's build",
-	tags = {"build", "pure", "zerker", "skiller", "quest", "lamp", "xp", "party", "group"}
+	description = "Warns in chat when your attack style trains a skill your build caps, and shares builds with your party",
+	tags = {"build", "pure", "zerker", "skiller", "xp", "party", "group"}
 )
 public class BuildGuardPlugin extends Plugin
 {
