@@ -2,8 +2,6 @@ package com.vinnyvangogh.buildguard;
 
 import com.google.gson.Gson;
 import com.google.inject.Provides;
-import java.awt.Color;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -54,6 +52,7 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.util.ImageUtil;
 
 /**
  * Build Guard.
@@ -581,17 +580,9 @@ public class BuildGuardPlugin extends Plugin
 		return false;
 	}
 
-	/** A plain 16x16 shield, drawn rather than shipped: icon.png is still the scaffold's placeholder. */
-	private static BufferedImage icon()
+	/** The bundled icon.png (48x48) scaled to the 16x16 the sidebar draws. */
+	static BufferedImage icon()
 	{
-		BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D g = image.createGraphics();
-		g.setColor(new Color(0xD4, 0x8A, 0x1E));
-		g.fillRoundRect(2, 1, 12, 14, 6, 6);
-		g.setColor(new Color(0x2B, 0x2B, 0x2B));
-		g.fillRect(7, 4, 2, 8);
-		g.fillRect(4, 7, 8, 2);
-		g.dispose();
-		return image;
+		return ImageUtil.resizeImage(ImageUtil.loadImageResource(BuildGuardPlugin.class, "icon.png"), 16, 16);
 	}
 }
