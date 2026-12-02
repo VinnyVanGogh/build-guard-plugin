@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
@@ -122,6 +123,11 @@ public class BuildGuardPlugin extends Plugin
 	private volatile String riskReason = "";
 	private volatile List<String> gear = Collections.emptyList();
 
+	private static final int MAX_RECENT_WARNINGS = 5;
+
+	/** Newest first; the side panel's "Recent warnings". Written on the client thread, copied for Swing. */
+	private final ConcurrentLinkedDeque<String> recentWarnings = new ConcurrentLinkedDeque<>();
+
 	private volatile String lastSent;
 	private volatile boolean dirty;
 	private int ticksSinceSend = SEND_INTERVAL_TICKS;
@@ -144,7 +150,7 @@ public class BuildGuardPlugin extends Plugin
 			&& GimMoved.hadGimOn(key -> configManager.getConfiguration(BuildGuardConfig.GROUP, key));
 		panel = new BuildGuardPartyPanel();
 		navButton = NavigationButton.builder()
-			.tooltip("Build Guard: party")
+			.tooltip("Build Guard")
 			.icon(icon())
 			.priority(9)
 			.panel(panel)
@@ -176,6 +182,7 @@ public class BuildGuardPlugin extends Plugin
 		riskReason = "";
 		gear = Collections.emptyList();
 		lastSent = null;
+		recentWarnings.clear();
 		panel = null;
 		navButton = null;
 	}
@@ -324,14 +331,10 @@ public class BuildGuardPlugin extends Plugin
 		{
 			roster.clear();
 		}
-		if (config.partyShareBuild())
-		{
-			clientToolbar.addNavigation(navButton);
-		}
-		else
-		{
-			clientToolbar.removeNavigation(navButton);
-		}
+		// The panel shows this player's own rules, so it is there whether or not
+		// party sharing is on. Remove first so a repeat call does not add it twice.
+		clientToolbar.removeNavigation(navButton);
+		clientToolbar.addNavigation(navButton);
 		redraw();
 	}
 
@@ -380,6 +383,11 @@ public class BuildGuardPlugin extends Plugin
 				.runeLiteFormattedMessage("<col=ff0000>Build Guard: " + style + " trains "
 					+ String.join(", ", parts) + ". Change attack style before attacking.</col>")
 				.build());
+			recentWarnings.addFirst(style + " trains " + String.join(", ", parts));
+			while (recentWarnings.size() > MAX_RECENT_WARNINGS)
+			{
+				recentWarnings.pollLast();
+			}
 		}
 		dirty = true;
 	}
@@ -502,8 +510,32 @@ public class BuildGuardPlugin extends Plugin
 		{
 			return;
 		}
-		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(partyService.isInParty(), roster);
+		List<String> ruleLines = new ArrayList<>();
+		for (BuildRule rule : rules)
+		{
+			ruleLines.add(rule.skillName() + ": " + rule.describe());
+		}
+		List<BuildRule> risk = atRisk;
+		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(ruleLines,
+			styleStatusText(risk, riskReason),
+			new ArrayList<>(recentWarnings), partyService.isInParty(), roster);
 		SwingUtilities.invokeLater(() -> p.render(view));
+	}
+
+	/** The panel's one-line verdict on the current attack style. */
+	static String styleStatusText(List<BuildRule> atRisk, String reason)
+	{
+		if (atRisk.isEmpty())
+		{
+			return "Safe: this style trains nothing your rules restrict.";
+		}
+		List<String> skills = new ArrayList<>();
+		for (BuildRule rule : atRisk)
+		{
+			skills.add(rule.skillName());
+		}
+		return "Breaks a rule: " + (reason.isEmpty() ? "current style" : reason)
+			+ " trains " + String.join(", ", skills) + ".";
 	}
 
 	/**

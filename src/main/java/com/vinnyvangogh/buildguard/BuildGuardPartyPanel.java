@@ -12,19 +12,27 @@ import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
 
 /**
- * The party side panel: every member's caps and levels, who is at risk and
- * who has what. Text only; it draws what {@link PartyRoster} hands it.
+ * The Build Guard side panel: this player's rules, whether the current attack
+ * style is safe, recent warnings, then the party's caps and levels, who is at
+ * risk and who has what. Text only; it draws what it is handed.
  */
 class BuildGuardPartyPanel extends PluginPanel
 {
 	/** What the panel draws. */
 	static final class View
 	{
+		final List<String> rules;
+		final String styleStatus;
+		final List<String> warnings;
 		final boolean inParty;
 		final PartyRoster party;
 
-		View(boolean inParty, PartyRoster party)
+		View(List<String> rules, String styleStatus, List<String> warnings,
+			boolean inParty, PartyRoster party)
 		{
+			this.rules = rules;
+			this.styleStatus = styleStatus;
+			this.warnings = warnings;
 			this.inParty = inParty;
 			this.party = party;
 		}
@@ -46,6 +54,30 @@ class BuildGuardPartyPanel extends PluginPanel
 	void render(View v)
 	{
 		body.removeAll();
+
+		heading("Your rules");
+		if (v.rules.isEmpty())
+		{
+			line("No build rules set. Add them in Build Guard's settings.");
+		}
+		for (String rule : v.rules)
+		{
+			line(rule);
+		}
+
+		heading("Attack style");
+		line(v.styleStatus);
+
+		if (!v.warnings.isEmpty())
+		{
+			heading("Recent warnings");
+			for (String warning : v.warnings)
+			{
+				line(warning);
+			}
+		}
+
+		heading("Party");
 		if (!v.inParty)
 		{
 			line("Not in a RuneLite Party.");
