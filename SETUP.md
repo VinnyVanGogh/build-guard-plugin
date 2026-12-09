@@ -31,9 +31,11 @@ Settings live in **Configure Build Guard** under two sections (`build-guard` con
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Enabled** | On | Reserved for turning the on-screen readout on and off without disabling the plugin. Has no effect today; use **Warn on attack style** and **Share build with party** to toggle active features. |
+| **Enabled** | On | Turns the warnings, overlays and optional style hiding on and off without disabling the plugin. |
 | **Build rules** | *(empty)* | Your per-skill limits, one `Skill: limit` per line or separated by commas (see [Build rules syntax](#build-rules-syntax)). |
-| **Warn on attack style** | On | Prints a red game-chat warning when your selected attack style trains a skill your rules cap. Does nothing until **Build rules** contains at least one blocking rule (`no xp` or a hard cap). |
+| **Warn on attack style** | On | Shows a top-center banner, compact overlay line and red chat warning when your selected attack style trains a capped skill near or at its safe limit, or at a quest lockout level. |
+| **XP buffer** | `2000` | Keep at least this much XP below `cap + 1` on hard caps. Safe limit is `xpFor(cap + 1) - buffer` (for example cap 65 -> safe up to `494,254` XP; level 66 is `496,254` XP). Overridden per rule with `buffer N`. Ignored by `no xp` rules. |
+| **Hide capped attack styles** | Off | Opt-in: hides combat style buttons that train a `no xp` skill or a hard-capped skill at or past its safe limit (same mechanism as RuneLite's built-in Attack Styles plugin). |
 | **Show update notes in chat** | On | Prints what changed in the chat console (local only) once on your first login after an update, or a one-line welcome when installed while already logged in. Turning this off still marks the version as seen so old notes do not replay later. |
 | **Show what's new** | Off | Tick while logged in to post the current version's update notes to the chat console immediately. Unticks itself right after posting. |
 
@@ -43,6 +45,7 @@ Enter one rule per line, or separate rules with commas:
 
 ```text
 Defence: 1
+Attack: 65 buffer 1500
 Prayer: none
 Strength: goal 99
 Ranged: soft
@@ -50,9 +53,10 @@ Ranged: soft
 
 | You type | Rule type | Panel label | Warns on attack style? |
 | --- | --- | --- | --- |
-| `Defence: 1` (or `Defence: cap 1`, levels `1`–`99`) | Hard cap | `capped at 1` | Yes, once your real level reaches the cap |
-| `Prayer: none` (or `no xp`, `noxp`) | No XP | `no xp at all` | Always |
-| `Strength: goal 99` (levels `1`–`99`) | Goal | `goal 99` | Never (informational only) |
+| `Defence: 1` (or `Defence: cap 1`, levels `1`-`99`) | Hard cap | `capped at 1` | Amber near safe limit (`xpFor(cap + 1) - buffer`), red at/past safe limit |
+| `Attack: 65 buffer 1500` (or `cap 65 buffer 1500`) | Hard cap + buffer | `capped at 65 (buffer 1,500 xp)` | Same, using `1,500` instead of the global `XP buffer` |
+| `Prayer: none` (or `no xp`, `noxp`) | No XP | `no xp at all` | Always (ignores XP buffer) |
+| `Strength: goal 99` (levels `1`-`99`) | Goal | `goal 99` | Never (informational only) |
 | `Ranged: soft` | Soft cap | `warns, never blocks` | Never (informational only) |
 
 - Skill names are case-insensitive and use Old School RuneScape spelling (`Defence`, not `Defense`).
@@ -93,7 +97,9 @@ The **Build Guard: party** button (orange shield icon on the sidebar) is added w
 
 ## What to verify
 
-- Set `Defence: 1` in **Build rules** with **Warn on attack style** on, then switch your weapon to **Controlled** or **Defensive** (or **Longrange** / defensive autocast): one red Build Guard chat warning appears. Switch back to **Accurate** or **Aggressive**: no warning.
+- Set `Defence: 1` in **Build rules** with **Warn on attack style** on, then switch your weapon to **Controlled** or **Defensive** (or **Longrange** / defensive autocast): a red top-center banner, compact overlay line and red chat warning appear. Switch back to **Accurate** or **Aggressive**: banner and overlay disappear.
+- Set a hard cap near your current XP (for example `Attack: 65` or `Attack: 65 buffer 1500` when approaching `494,254` / `494,754` XP): amber near-cap banner and overlay appear within the buffer window before the safe limit, turning red at or past the safe limit.
+- Enable **Hide capped attack styles** (off by default): combat style buttons that train a `no xp` skill or a hard-capped skill at or past its safe limit disappear; turning the setting off or disabling the plugin restores them.
 - Tick **Show what's new** while logged in: the update notes print in the chat console and the switch unticks itself.
 - Join a RuneLite Party with **Share build with party** on: your row under **Builds** reads `GIM1: Defence capped at 1 (now 1)`, alongside any party mates (`GIM2`, etc.) with sharing enabled.
 - Enable **Tell party when at risk** and switch to **Controlled**: **At risk** appears in every sharing member's panel.
@@ -103,8 +109,8 @@ The **Build Guard: party** button (orange shield icon on the sidebar) is added w
 
 ## Limitations
 
-- **Attack styles only.** Quest verdicts, quest-start warnings, XP lamp overlays and on-screen XP headroom readouts are not wired up; Build Guard does not warn on quest rewards, lamps, Tears of Guthix or other non-style XP sources.
-- **Warn-only.** Build Guard never blocks clicks, hides combat style buttons or switches styles for you.
+- **Attack styles and lockout messages.** XP lamp overlays, quest-start dialogs and Tears of Guthix checks are not wired up yet. Quest-lockout banner lines appear when another plugin posts `build-guard` / `quest-lockouts` on RuneLite's `PluginMessage` bus.
+- **No click blocking or style switching.** Build Guard never blocks clicks, alters menu entries or switches styles for you. Hiding capped combat style buttons is opt-in and off by default.
 - **Who has what is not a build-safety check.** It lists shared worn and carried item names without checking whether an item requires Defence or another capped skill to equip.
 - **Opt-in per member.** Party members without Build Guard (or with **Share build with party** off) do not appear in the panel.
 

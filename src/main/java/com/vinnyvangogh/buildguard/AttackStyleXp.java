@@ -106,8 +106,12 @@ final class AttackStyleXp
 		return Character.toUpperCase(key.charAt(0)) + key.substring(1);
 	}
 
-	private static Set<Skill> skillsFor(String style)
+	static Set<Skill> skillsFor(String style)
 	{
+		if (style == null)
+		{
+			return EnumSet.noneOf(Skill.class);
+		}
 		switch (style)
 		{
 			case "ACCURATE":

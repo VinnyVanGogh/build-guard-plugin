@@ -60,4 +60,45 @@ public class RuleTextTest
 		assertTrue(RuleText.parse("  \n , ").isEmpty());
 		assertTrue(RuleText.problems("  \n , ").isEmpty());
 	}
+
+	@Test
+	public void hardCapParsesOptionalBufferOverride()
+	{
+		List<BuildRule> rules = RuleText.parse(
+			"Attack: 65 buffer 1500\nDefence: cap 45 BUFFER 500\nStrength: 60 buffer 0\nRanged: 70");
+		assertEquals(4, rules.size());
+		assertTrue(RuleText.problems(
+			"Attack: 65 buffer 1500\nDefence: cap 45 BUFFER 500\nStrength: 60 buffer 0\nRanged: 70").isEmpty());
+
+		assertEquals("Attack", rules.get(0).skillName());
+		assertEquals(BuildRule.HARD_CAP, rules.get(0).type());
+		assertEquals(65, rules.get(0).value());
+		assertTrue(rules.get(0).hasBuffer());
+		assertEquals(1500, rules.get(0).buffer());
+		assertEquals(1500, rules.get(0).effectiveBuffer(StyleGuard.DEFAULT_XP_BUFFER));
+
+		assertEquals("Defence", rules.get(1).skillName());
+		assertEquals(45, rules.get(1).value());
+		assertTrue(rules.get(1).hasBuffer());
+		assertEquals(500, rules.get(1).buffer());
+
+		assertEquals("Strength", rules.get(2).skillName());
+		assertEquals(60, rules.get(2).value());
+		assertTrue(rules.get(2).hasBuffer());
+		assertEquals(0, rules.get(2).buffer());
+		assertEquals(0, rules.get(2).effectiveBuffer(StyleGuard.DEFAULT_XP_BUFFER));
+
+		assertEquals("Ranged", rules.get(3).skillName());
+		assertEquals(70, rules.get(3).value());
+		assertEquals(false, rules.get(3).hasBuffer());
+		assertEquals(StyleGuard.DEFAULT_XP_BUFFER, rules.get(3).effectiveBuffer(StyleGuard.DEFAULT_XP_BUFFER));
+	}
+
+	@Test
+	public void badBufferOverridesAreReportedNotGuessed()
+	{
+		String text = "Attack: 65 buffer -100\nAttack: 65 buffer abc\nAttack: 65 buffer\nAttack: 65 extra 500";
+		assertTrue(RuleText.parse(text).isEmpty());
+		assertEquals(4, RuleText.problems(text).size());
+	}
 }

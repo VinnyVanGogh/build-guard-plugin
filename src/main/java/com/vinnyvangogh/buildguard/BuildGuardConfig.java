@@ -4,6 +4,7 @@ import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.Range;
 
 /**
  * Settings for Build Guard.
@@ -59,8 +60,8 @@ public interface BuildGuardConfig extends Config
 	@ConfigItem(
 		keyName = "buildRules",
 		name = "Build rules",
-		description = "One per line or comma: 'Defence: 1' caps Defence at 1, 'Prayer: none' means no XP,"
-			+ " 'Strength: goal 99' and 'Ranged: soft' only inform",
+		description = "One per line or comma: 'Defence: 1' caps Defence at 1, 'Attack: 65 buffer 1500' overrides"
+			+ " the XP buffer, 'Prayer: none' means no XP, 'Strength: goal 99' and 'Ranged: soft' only inform",
 		section = displaySection,
 		position = 1
 	)
@@ -72,7 +73,7 @@ public interface BuildGuardConfig extends Config
 	@ConfigItem(
 		keyName = "warnAttackStyle",
 		name = "Warn on attack style",
-		description = "Chat warning when your selected attack style trains a skill your rules cap",
+		description = "Banner, overlay and chat warning when your selected attack style trains a capped skill",
 		section = displaySection,
 		position = 2
 	)
@@ -81,12 +82,37 @@ public interface BuildGuardConfig extends Config
 		return true;
 	}
 
+	@Range(min = 0)
+	@ConfigItem(
+		keyName = "xpBuffer",
+		name = "XP buffer",
+		description = "Keep at least this much XP below the next level on a hard cap (override per rule with 'Skill: 65 buffer 1500')",
+		section = displaySection,
+		position = 3
+	)
+	default int xpBuffer()
+	{
+		return StyleGuard.DEFAULT_XP_BUFFER;
+	}
+
+	@ConfigItem(
+		keyName = "hideCappedStyles",
+		name = "Hide capped attack styles",
+		description = "Hide combat style buttons that train a no-XP skill or a hard-capped skill at or past its safe limit",
+		section = displaySection,
+		position = 4
+	)
+	default boolean hideCappedStyles()
+	{
+		return false;
+	}
+
 	@ConfigItem(
 		keyName = "showUpdateNotes",
 		name = "Show update notes in chat",
 		description = "After the plugin updates, say what is new in the game chat once, on your next login.",
 		section = displaySection,
-		position = 3
+		position = 5
 	)
 	default boolean showUpdateNotes()
 	{
@@ -98,7 +124,7 @@ public interface BuildGuardConfig extends Config
 		name = "Show what's new",
 		description = "Tick to post the update notes in the game chat now. It unticks itself.",
 		section = displaySection,
-		position = 4
+		position = 6
 	)
 	default boolean showWhatsNew()
 	{

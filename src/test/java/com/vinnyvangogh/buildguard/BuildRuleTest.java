@@ -123,6 +123,8 @@ public class BuildRuleTest
 	{
 		assertEquals("no xp at all", ruleOf("NO_XP", 0).describe());
 		assertEquals("capped at 56", ruleOf("HARD_CAP", 56).describe());
+		assertEquals("capped at 65 (buffer 1,500 xp)",
+			BuildRule.local("Attack", BuildRule.HARD_CAP, 65, "", 1500).describe());
 		assertEquals("warns, never blocks", ruleOf("SOFT_CAP", 0).describe());
 		assertEquals("goal 50", ruleOf("GOAL", 50).describe());
 	}

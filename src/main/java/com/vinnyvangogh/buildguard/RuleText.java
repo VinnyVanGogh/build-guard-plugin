@@ -37,7 +37,7 @@ final class RuleText
 			Parsed p = parseEntry(entry);
 			if (p.problem == null)
 			{
-				rules = BuildRuleCodec.set(rules, p.skill, p.type, p.value, "");
+				rules = BuildRuleCodec.set(rules, p.skill, p.type, p.value, "", p.buffer);
 			}
 		}
 		return rules;
@@ -81,6 +81,7 @@ final class RuleText
 		String skill;
 		String type;
 		int value;
+		Integer buffer;
 		String problem;
 	}
 
@@ -125,14 +126,68 @@ final class RuleText
 		else
 		{
 			p.type = BuildRule.HARD_CAP;
-			p.value = level(limit.startsWith("cap") ? limit.substring(3).trim() : limit);
+			parseHardCap(limit, p);
 		}
 
-		if ((BuildRule.HARD_CAP.equals(p.type) || BuildRule.GOAL.equals(p.type)) && p.value < 1)
+		if (p.problem == null && (BuildRule.HARD_CAP.equals(p.type) || BuildRule.GOAL.equals(p.type)) && p.value < 1)
 		{
 			p.problem = "expected a level from 1 to 99, \"none\", \"soft\" or \"goal N\"";
 		}
 		return p;
+	}
+
+	/**
+	 * Parses a hard cap with an optional XP buffer override:
+	 * {@code 65}, {@code cap 65}, {@code 65 buffer 1500}, or {@code cap 65 buffer 1500}.
+	 */
+	private static void parseHardCap(String limit, Parsed p)
+	{
+		String[] tokens = limit.split("\\s+");
+		int idx = 0;
+		if (idx < tokens.length && "cap".equals(tokens[idx]))
+		{
+			idx++;
+		}
+		if (idx >= tokens.length)
+		{
+			p.value = -1;
+			return;
+		}
+		p.value = level(tokens[idx]);
+		idx++;
+		if (p.value < 1)
+		{
+			return;
+		}
+		if (idx == tokens.length)
+		{
+			return;
+		}
+		if (tokens.length - idx == 2 && "buffer".equals(tokens[idx]))
+		{
+			int parsedBuffer = nonNegativeInt(tokens[idx + 1]);
+			if (parsedBuffer < 0)
+			{
+				p.problem = "expected a non-negative XP buffer after \"buffer\"";
+				return;
+			}
+			p.buffer = parsedBuffer;
+			return;
+		}
+		p.problem = "expected optional \"buffer N\" after cap level";
+	}
+
+	private static int nonNegativeInt(String s)
+	{
+		try
+		{
+			int v = Integer.parseInt(s);
+			return v >= 0 ? v : -1;
+		}
+		catch (NumberFormatException e)
+		{
+			return -1;
+		}
 	}
 
 	private static int level(String s)
