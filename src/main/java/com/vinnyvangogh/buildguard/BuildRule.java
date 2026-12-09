@@ -58,6 +58,10 @@ class BuildRule
 	@SerializedName("note")
 	private String note;
 
+	/** Optional per-rule XP buffer override for HARD_CAP rules; null means use the global XP buffer. */
+	@SerializedName("buffer")
+	private Integer buffer;
+
 	/**
 	 * A rule the player wrote themselves — in Build Guard, the only kind there
 	 * is.
@@ -70,11 +74,18 @@ class BuildRule
 	 */
 	static BuildRule local(String skill, String type, int value, String note)
 	{
+		return local(skill, type, value, note, null);
+	}
+
+	static BuildRule local(String skill, String type, int value, String note, Integer buffer)
+	{
 		BuildRule rule = new BuildRule();
 		rule.skill = skill;
 		rule.type = type;
 		rule.value = value;
 		rule.note = note;
+		// Only HARD_CAP uses an XP buffer; NO_XP ignores it.
+		rule.buffer = HARD_CAP.equals(type) && buffer != null && buffer >= 0 ? buffer : null;
 		// blocking() derives this from the type regardless; it is set here
 		// for anything that serialises the rule back out.
 		rule.blocking = NO_XP.equals(type) || HARD_CAP.equals(type);
@@ -100,6 +111,24 @@ class BuildRule
 	boolean hasValue()
 	{
 		return value > 0;
+	}
+
+	/** Whether this HARD_CAP rule overrides the global XP buffer. */
+	boolean hasBuffer()
+	{
+		return HARD_CAP.equals(type()) && buffer != null && buffer >= 0;
+	}
+
+	/** Per-rule XP buffer override, or -1 when using the global default. */
+	int buffer()
+	{
+		return hasBuffer() ? buffer : -1;
+	}
+
+	/** Effective XP buffer for a HARD_CAP rule: the per-rule override, or the global default. */
+	int effectiveBuffer(int defaultBuffer)
+	{
+		return hasBuffer() ? buffer : Math.max(0, defaultBuffer);
 	}
 
 	/**
@@ -163,7 +192,13 @@ class BuildRule
 			case NO_XP:
 				return "no xp at all";
 			case HARD_CAP:
-				return hasValue() ? "capped at " + value : "capped";
+				if (!hasValue())
+				{
+					return "capped";
+				}
+				return hasBuffer()
+					? "capped at " + value + " (buffer " + XpTable.format(buffer) + " xp)"
+					: "capped at " + value;
 			case SOFT_CAP:
 				return "warns, never blocks";
 			case GOAL:

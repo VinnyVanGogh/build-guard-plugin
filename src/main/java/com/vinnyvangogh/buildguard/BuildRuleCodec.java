@@ -117,9 +117,19 @@ final class BuildRuleCodec
 	 */
 	static List<BuildRule> set(List<BuildRule> rules, String skill, String type, int value, String note)
 	{
+		return set(rules, skill, type, value, note, null);
+	}
+
+	static List<BuildRule> set(List<BuildRule> rules, String skill, String type, int value, String note, Integer buffer)
+	{
 		List<BuildRule> out = new ArrayList<>();
 		boolean replaced = false;
-		BuildRule fresh = BuildRule.local(skill, type, takesValue(type) ? value : 0, note);
+		BuildRule fresh = BuildRule.local(
+			skill,
+			type,
+			takesValue(type) ? value : 0,
+			note,
+			BuildRule.HARD_CAP.equals(type) ? buffer : null);
 
 		for (BuildRule rule : rules)
 		{

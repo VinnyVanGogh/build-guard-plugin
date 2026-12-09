@@ -271,6 +271,63 @@ All part 3 switches are **off by default** and each opens only its own feature
 Group Ironmen Tracker's README was not re-read in this run either: cite it
 before submitting.
 
+### Phase 0 addendum - near-cap banner/overlay, opt-in style hide, quest-lockout receiver (2026-12-09)
+
+Checked against `AGENTS.md` (Jagex Third-Party Client Guidelines and RuneLite's
+Rejected-or-Rolled-Back Features) and the base client (`runelite-client`
+1.13.10) before building RUNELITE-734.
+
+**18. Near-cap XP buffer banner and compact overlay - allowed, with precedent.**
+
+- *What the player now knows:* how much of their own XP remains before their own
+  declared safe limit (`XpTable.xpFor(cap + 1) - buffer`, global default 2,000
+  or per-rule override) on the skill(s) trained by their currently selected
+  attack style. Rendered as a top-center banner (`BuildGuardBannerOverlay`) and
+  a top-left overlay line (`BuildGuardOverlay`), amber when approaching the safe
+  limit and red (stronger) at or past it or on a `no xp` rule.
+- *Nearest rules:* Interface Restrictions ("no moving or resizing click zones")
+  and Boss & Combat Restrictions. Neither applies: the overlays are purely
+  additive, non-blocking, and read only the player's own stats and attack-style
+  varbits.
+- *Precedent:* base client `attackstyles` (`AttackStylesOverlay` warns on a
+  warned attack style) and `xptracker` (projects the player's own XP to the
+  next level).
+
+**19. Optional hiding of capped attack-style buttons (`hideCappedStyles`, default OFF) - allowed, with precedent.**
+
+- *What happens:* only when the player explicitly turns on **Hide capped attack
+  styles** (off by default), combat-option buttons on `InterfaceID.CombatInterface`
+  (`_0`..`_3`, `AUTOCAST_NORMAL`, `AUTOCAST_DEFENSIVE`) that train a `no xp`
+  skill or a `hard cap` skill at or past its safe limit are hidden with
+  `widget.setHidden(true)`. Buttons are restored when the rule/XP becomes safe,
+  when the setting is turned off, or on plugin shutdown, and only for the same
+  weapon category so game-hidden buttons are never unhidden.
+- *Nearest rules:* Interface Restrictions ("no unhiding hidden interface
+  components", "no moving or resizing click zones for combat options"), Menu
+  Restrictions ("no conditional menu entry removal"), and Input Restrictions
+  ("no injecting input events").
+- *Why it falls on the allowed side:* no clicks are consumed or injected, no
+  menu entries are modified or swapped, no click zones are moved or resized,
+  no game-hidden widget is unhidden, and hiding is strictly opt-in.
+- *Precedent:* base client `attackstyles` (`AttackStylesConfig#removeWarnedStyles`
+  and `AttackStylesPlugin#hideWidget`, which calls `widget.setHidden(true)` on
+  the same `InterfaceID.CombatInterface` components).
+
+**20. Quest-lockout warning via `PluginMessage` receiver - allowed, with precedent.**
+
+- *What the player now knows:* when another plugin posts
+  `PluginMessage(namespace="build-guard", name="quest-lockouts", data={skill, level, quests:[names]})`
+  and the player's selected attack style trains that skill at that level, the
+  banner shows `one more level locks out <quest>`.
+- *Nearest rules:* Forbidden Language Features ("no use of reflection") and Data
+  & Privacy.
+- *Why it falls on the allowed side:* uses RuneLite's sanctioned
+  `net.runelite.client.events.PluginMessage` event bus channel (`Map<String, Object>`
+  payload) with zero reflection, zero cross-plugin class loading, and zero
+  network calls. Malformed or unrecognized payloads are ignored.
+- *Precedent:* RuneLite's `PluginMessage` API, used by accepted Hub plugins
+  Shortest Path and Quest Helper.
+
 ### Out of scope — do not implement, do not propose workarounds
 
 - **Reflection, and therefore any integration that reads another plugin's

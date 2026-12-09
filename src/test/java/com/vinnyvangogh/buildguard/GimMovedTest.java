@@ -85,6 +85,9 @@ public class GimMovedTest
 		expected.add("showUpdateNotes");
 		expected.add(BuildGuardConfig.WHATS_NEW_KEY);
 		expected.add(BuildGuardConfig.LAST_SEEN_VERSION);
+		// XP buffer and optional style hiding (RUNELITE-734).
+		expected.add("xpBuffer");
+		expected.add("hideCappedStyles");
 		assertEquals(expected, declaredKeys());
 	}
 

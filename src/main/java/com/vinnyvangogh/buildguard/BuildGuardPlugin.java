@@ -6,6 +6,7 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,16 +24,21 @@ import net.runelite.api.GameState;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.ParamID;
+import net.runelite.api.ScriptID;
 import net.runelite.api.Skill;
 import net.runelite.api.StructComposition;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.VarbitChanged;
+import net.runelite.api.events.WidgetLoaded;
+import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatColorType;
 import net.runelite.client.chat.ChatMessageBuilder;
@@ -42,6 +48,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PartyChanged;
+import net.runelite.client.events.PluginMessage;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.party.PartyMember;
 import net.runelite.client.party.PartyService;
@@ -52,6 +59,7 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageUtil;
 
 /**
@@ -73,7 +81,7 @@ import net.runelite.client.util.ImageUtil;
 @Slf4j
 @PluginDescriptor(
 	name = "Build Guard",
-	description = "Warns in chat when your attack style trains a skill your build caps, and shares builds with your party",
+	description = "Banner, overlay and chat warnings for XP-buffered build caps, optional style hiding and party sharing",
 	tags = {"build", "pure", "zerker", "skiller", "xp", "party", "group"}
 )
 public class BuildGuardPlugin extends Plugin
@@ -111,7 +119,17 @@ public class BuildGuardPlugin extends Plugin
 	@Inject
 	private ConfigManager configManager;
 
+	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
+	private BuildGuardBannerOverlay bannerOverlay;
+
+	@Inject
+	private BuildGuardOverlay statusOverlay;
+
 	private final PartyRoster roster = new PartyRoster();
+	private final QuestLockoutStore lockoutStore = new QuestLockoutStore();
 	private BuildGuardPartyPanel panel;
 	private NavigationButton navButton;
 
@@ -121,6 +139,11 @@ public class BuildGuardPlugin extends Plugin
 	private volatile List<BuildRule> atRisk = Collections.emptyList();
 	private volatile String riskReason = "";
 	private volatile List<String> gear = Collections.emptyList();
+	private volatile WarningSnapshot warningSnapshot = WarningSnapshot.NONE;
+
+	// Client-thread only: combat style widget IDs hidden by this plugin for hiddenForWeaponType.
+	private final Set<Integer> hiddenStyleWidgets = new HashSet<>();
+	private int hiddenForWeaponType = -1;
 
 	private volatile String lastSent;
 	private volatile boolean dirty;
@@ -140,6 +163,8 @@ public class BuildGuardPlugin extends Plugin
 	protected void startUp()
 	{
 		wsClient.registerMessage(BuildGuardPartyMessage.class);
+		overlayManager.add(bannerOverlay);
+		overlayManager.add(statusOverlay);
 		gimNoticePending = !config.gimMovedNoticeShown()
 			&& GimMoved.hadGimOn(key -> configManager.getConfiguration(BuildGuardConfig.GROUP, key));
 		panel = new BuildGuardPartyPanel();
@@ -169,15 +194,25 @@ public class BuildGuardPlugin extends Plugin
 	protected void shutDown()
 	{
 		wsClient.unregisterMessage(BuildGuardPartyMessage.class);
+		overlayManager.remove(bannerOverlay);
+		overlayManager.remove(statusOverlay);
 		clientToolbar.removeNavigation(navButton);
 		roster.clear();
+		lockoutStore.clear();
 		rules = Collections.emptyList();
 		atRisk = Collections.emptyList();
 		riskReason = "";
 		gear = Collections.emptyList();
+		warningSnapshot = WarningSnapshot.NONE;
 		lastSent = null;
 		panel = null;
 		navButton = null;
+		clientThread.invokeLater(this::restoreAllHiddenWidgets);
+	}
+
+	WarningSnapshot warningSnapshot()
+	{
+		return warningSnapshot;
 	}
 
 	@Subscribe
@@ -223,14 +258,51 @@ public class BuildGuardPlugin extends Plugin
 	@Subscribe
 	public void onStatChanged(StatChanged event)
 	{
+		Skill changed = event.getSkill();
+		if (lockoutStore.snapshot().containsKey(changed))
+		{
+			refreshStyleRisk();
+			return;
+		}
 		for (BuildRule rule : rules)
 		{
-			if (rule.skill() == event.getSkill())
+			if (rule.skill() == changed)
 			{
 				refreshStyleRisk();
 				return;
 			}
 		}
+	}
+
+	@Subscribe
+	public void onScriptPostFired(ScriptPostFired event)
+	{
+		if (event.getScriptId() == ScriptID.COMBAT_INTERFACE_SETUP)
+		{
+			// CS2 just rebuilt the combat tab buttons; re-apply opt-in hides.
+			hiddenStyleWidgets.clear();
+			refreshStyleRisk();
+		}
+	}
+
+	@Subscribe
+	public void onWidgetLoaded(WidgetLoaded event)
+	{
+		if (event.getGroupId() == InterfaceID.COMBAT_INTERFACE)
+		{
+			hiddenStyleWidgets.clear();
+			refreshStyleRisk();
+		}
+	}
+
+	@Subscribe
+	public void onPluginMessage(PluginMessage event)
+	{
+		if (!lockoutStore.accept(event))
+		{
+			return;
+		}
+		clientThread.invokeLater(this::refreshStyleRisk);
 	}
 
 	@Subscribe
@@ -249,7 +321,17 @@ public class BuildGuardPlugin extends Plugin
 		{
 			postUpdateNotes();
 			showGimNotice();
+			refreshStyleRisk();
 			dirty = true;
+		}
+		else if (event.getGameState() == GameState.LOGIN_SCREEN)
+		{
+			warningSnapshot = WarningSnapshot.NONE;
+			atRisk = Collections.emptyList();
+			riskReason = "";
+			hiddenStyleWidgets.clear();
+			hiddenForWeaponType = -1;
+			lockoutStore.clear();
 		}
 	}
 
@@ -335,11 +417,12 @@ public class BuildGuardPlugin extends Plugin
 		redraw();
 	}
 
-	/** Client thread. Recomputes which rules the selected style is eating into. */
+	/** Client thread. Recomputes cap-buffer risk, warning snapshot, chat alert and opt-in style hiding. */
 	private void refreshStyleRisk()
 	{
 		if (client.getGameState() != GameState.LOGGED_IN)
 		{
+			warningSnapshot = WarningSnapshot.NONE;
 			return;
 		}
 		int weaponType = client.getVarbitValue(VarbitID.COMBAT_WEAPON_CATEGORY);
@@ -352,8 +435,21 @@ public class BuildGuardPlugin extends Plugin
 		}
 
 		Set<Skill> trained = AttackStyleXp.skillsTrained(styles, comMode, defCast);
-		List<BuildRule> now = AttackStyleXp.rulesAtRisk(trained, rules, realLevels());
 		String style = AttackStyleXp.styleName(styles, comMode, defCast);
+		Map<Skill, QuestLockoutStore.Lockout> lockouts = lockoutStore.snapshot();
+		Map<Skill, Integer> levels = realLevels(trained, lockouts);
+		SkillXp xp = readSkillXp(levels);
+		int buffer = config.xpBuffer();
+
+		StyleGuard.Assessment assessment = StyleGuard.assess(trained, rules, xp, buffer);
+		List<BuildRule> now = assessment.atLimitRules();
+		warningSnapshot = config.enabled() && config.warnAttackStyle()
+			? StyleGuard.buildSnapshot(style, trained, rules, xp, levels, buffer, lockouts)
+			: WarningSnapshot.NONE;
+
+		updateHiddenWidgets(
+			weaponType,
+			StyleGuard.widgetIdsToHide(config.enabled(), config.hideCappedStyles(), styles, rules, xp, buffer));
 
 		boolean newlyAtRisk = false;
 		for (BuildRule rule : now)
@@ -368,7 +464,7 @@ public class BuildGuardPlugin extends Plugin
 
 		// Only on the transition into risk, so re-reading the same style on a
 		// stat change does not repeat the warning every level-up.
-		if (newlyAtRisk && config.warnAttackStyle())
+		if (newlyAtRisk && config.enabled() && config.warnAttackStyle())
 		{
 			List<String> parts = new ArrayList<>();
 			for (BuildRule rule : now)
@@ -382,6 +478,57 @@ public class BuildGuardPlugin extends Plugin
 				.build());
 		}
 		dirty = true;
+	}
+
+	/** Client thread. Hides only opt-in capped style widgets and restores ones we hid when safe or turned off. */
+	private void updateHiddenWidgets(int weaponType, Set<Integer> shouldHide)
+	{
+		if (hiddenForWeaponType != weaponType)
+		{
+			// Weapon changed: game CS2 sets up the new tab; never unhide widgets from an old weapon.
+			hiddenStyleWidgets.clear();
+			hiddenForWeaponType = weaponType;
+		}
+		for (Integer id : new ArrayList<>(hiddenStyleWidgets))
+		{
+			if (!shouldHide.contains(id))
+			{
+				Widget widget = client.getWidget(id);
+				if (widget != null)
+				{
+					widget.setHidden(false);
+				}
+				hiddenStyleWidgets.remove(id);
+			}
+		}
+		for (Integer id : shouldHide)
+		{
+			Widget widget = client.getWidget(id);
+			if (widget != null && !widget.isHidden())
+			{
+				widget.setHidden(true);
+				hiddenStyleWidgets.add(id);
+			}
+		}
+	}
+
+	/** Client thread. Restores any combat style widgets this plugin hid before shutting down. */
+	private void restoreAllHiddenWidgets()
+	{
+		if (client.getGameState() == GameState.LOGGED_IN
+			&& hiddenForWeaponType == client.getVarbitValue(VarbitID.COMBAT_WEAPON_CATEGORY))
+		{
+			for (Integer id : hiddenStyleWidgets)
+			{
+				Widget widget = client.getWidget(id);
+				if (widget != null)
+				{
+					widget.setHidden(false);
+				}
+			}
+		}
+		hiddenStyleWidgets.clear();
+		hiddenForWeaponType = -1;
 	}
 
 	/** The style names the game lists for this weapon type, the way {@code attackstyles} reads them. */
@@ -414,6 +561,30 @@ public class BuildGuardPlugin extends Plugin
 			}
 		}
 		return out;
+	}
+
+	private Map<Skill, Integer> realLevels(Set<Skill> trained, Map<Skill, QuestLockoutStore.Lockout> lockouts)
+	{
+		Map<Skill, Integer> out = realLevels();
+		for (Skill skill : trained)
+		{
+			out.putIfAbsent(skill, client.getRealSkillLevel(skill));
+		}
+		for (Skill skill : lockouts.keySet())
+		{
+			out.putIfAbsent(skill, client.getRealSkillLevel(skill));
+		}
+		return out;
+	}
+
+	private SkillXp readSkillXp(Map<Skill, Integer> levels)
+	{
+		Map<Skill, Integer> rawXp = new EnumMap<>(Skill.class);
+		for (Skill skill : levels.keySet())
+		{
+			rawXp.put(skill, client.getSkillExperience(skill));
+		}
+		return SkillXp.of(levels, rawXp);
 	}
 
 	/** Client thread. Names of worn and carried items, only read when the member shares gear. */

@@ -151,4 +151,21 @@ public class BuildRuleCodecTest
 		assertFalse(BuildRule.local("Prayer", BuildRule.SOFT_CAP, 0, "").blocking());
 		assertFalse(BuildRule.local("Cooking", BuildRule.GOAL, 60, "").blocking());
 	}
+
+	@Test
+	public void hardCapBufferSurvivesRoundTripAndNoXpIgnoresBuffer()
+	{
+		List<BuildRule> saved = BuildRuleCodec.set(
+			Collections.emptyList(), "Attack", BuildRule.HARD_CAP, 65, "", 1500);
+		saved = BuildRuleCodec.set(saved, "Prayer", BuildRule.NO_XP, 0, "", 1500);
+
+		String json = BuildRuleCodec.encode(GSON, saved);
+		List<BuildRule> back = BuildRuleCodec.decode(GSON, json);
+
+		assertEquals(2, back.size());
+		assertTrue(back.get(0).hasBuffer());
+		assertEquals(1500, back.get(0).buffer());
+		assertFalse(back.get(1).hasBuffer());
+		assertEquals(-1, back.get(1).buffer());
+	}
 }
