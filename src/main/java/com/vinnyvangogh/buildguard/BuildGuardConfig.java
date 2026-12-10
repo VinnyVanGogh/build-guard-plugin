@@ -28,6 +28,12 @@ public interface BuildGuardConfig extends Config
 	/** Hidden key holding the last update-notes stamp handled ({@link UpdateNotes}). */
 	String LAST_SEEN_VERSION = "lastSeenVersion";
 
+	/** Frozen key for the sidebar button order. */
+	String SIDEBAR_POSITION_KEY = "sidebarPosition";
+
+	/** Where the sidebar button sat before it became a setting. */
+	int DEFAULT_SIDEBAR_POSITION = 9;
+
 	/** The "Show what's new" switch, which the plugin unticks after posting. */
 	String WHATS_NEW_KEY = "showWhatsNew";
 
@@ -129,6 +135,19 @@ public interface BuildGuardConfig extends Config
 	default boolean showWhatsNew()
 	{
 		return false;
+	}
+
+	@Range(min = -99, max = 99)
+	@ConfigItem(
+		keyName = SIDEBAR_POSITION_KEY,
+		name = "Sidebar position",
+		description = "Order of the Build Guard sidebar button. Lower numbers sit nearer the top. Only shown while party sharing is on.",
+		section = displaySection,
+		position = 7
+	)
+	default int sidebarPosition()
+	{
+		return DEFAULT_SIDEBAR_POSITION;
 	}
 
 	/** The last version stamp whose update notes were handled; written by the plugin, never shown. */

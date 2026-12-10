@@ -88,6 +88,8 @@ public class GimMovedTest
 		// XP buffer and optional style hiding (RUNELITE-734).
 		expected.add("xpBuffer");
 		expected.add("hideCappedStyles");
+		// Configurable sidebar button order (RUNELITE-745).
+		expected.add(BuildGuardConfig.SIDEBAR_POSITION_KEY);
 		assertEquals(expected, declaredKeys());
 	}
 
