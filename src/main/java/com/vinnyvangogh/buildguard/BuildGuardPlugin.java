@@ -45,6 +45,7 @@ import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PartyChanged;
@@ -123,6 +124,9 @@ public class BuildGuardPlugin extends Plugin
 	private OverlayManager overlayManager;
 
 	@Inject
+	private EventBus eventBus;
+
+	@Inject
 	private BuildGuardBannerOverlay bannerOverlay;
 
 	@Inject
@@ -130,6 +134,8 @@ public class BuildGuardPlugin extends Plugin
 
 	private final PartyRoster roster = new PartyRoster();
 	private final QuestLockoutStore lockoutStore = new QuestLockoutStore();
+	private final QuestRouteRules questRouteRules = new QuestRouteRules();
+	private volatile List<String> ruleLines = Collections.emptyList();
 	private BuildGuardPartyPanel panel;
 	private NavigationButton navButton;
 
@@ -171,6 +177,8 @@ public class BuildGuardPlugin extends Plugin
 		navButton = buildNavButton(panel, config.sidebarPosition());
 		reloadRules();
 		updateNavButton();
+		// Ask Quest Route (if installed) to send its rules now; it also sends on its own startup and changes.
+		eventBus.post(new PluginMessage(QuestRouteRules.REQUEST_NAMESPACE, QuestRouteRules.REQUEST_NAME));
 		// Installed or turned on mid-session: no LOGGED_IN is coming, so say it now.
 		startedLoggedIn = client.getGameState() == GameState.LOGGED_IN;
 		clientThread.invokeLater(() ->
@@ -194,6 +202,8 @@ public class BuildGuardPlugin extends Plugin
 		clientToolbar.removeNavigation(navButton);
 		roster.clear();
 		lockoutStore.clear();
+		questRouteRules.clear();
+		ruleLines = Collections.emptyList();
 		rules = Collections.emptyList();
 		atRisk = Collections.emptyList();
 		riskReason = "";
@@ -223,6 +233,15 @@ public class BuildGuardPlugin extends Plugin
 			{
 				configManager.setConfiguration(BuildGuardConfig.GROUP, BuildGuardConfig.WHATS_NEW_KEY, false);
 				clientThread.invokeLater(this::showWhatsNew);
+			}
+			return;
+		}
+		if (BuildGuardConfig.IMPORT_FROM_QUEST_ROUTE_KEY.equals(event.getKey()))
+		{
+			if ("true".equals(event.getNewValue()))
+			{
+				configManager.setConfiguration(BuildGuardConfig.GROUP, BuildGuardConfig.IMPORT_FROM_QUEST_ROUTE_KEY, false);
+				importFromQuestRoute();
 			}
 			return;
 		}
@@ -293,6 +312,14 @@ public class BuildGuardPlugin extends Plugin
 	@Subscribe
 	public void onPluginMessage(PluginMessage event)
 	{
+		if (questRouteRules.accept(event))
+		{
+			reloadRules();
+			lastSent = null;
+			redraw();
+			clientThread.invokeLater(this::refreshStyleRisk);
+			return;
+		}
 		if (!lockoutStore.accept(event))
 		{
 			return;
@@ -388,11 +415,59 @@ public class BuildGuardPlugin extends Plugin
 	private void reloadRules()
 	{
 		String text = config.buildRules();
-		rules = RuleText.parse(text);
 		for (String problem : RuleText.problems(text))
 		{
 			log.debug("build rule not understood: {}", problem);
 		}
+		rules = syncing() ? questRouteRules.rules() : RuleText.parse(text);
+	}
+
+	/** Whether Quest Route's rules are in force: the setting is on and Quest Route has sent some. */
+	private boolean syncing()
+	{
+		return config.rulesFromQuestRoute() && questRouteRules.received();
+	}
+
+	/** Copies Quest Route's last-sent rules into the Build rules box. Works with sync off. */
+	private void importFromQuestRoute()
+	{
+		if (!questRouteRules.received())
+		{
+			eventBus.post(new PluginMessage(QuestRouteRules.REQUEST_NAMESPACE, QuestRouteRules.REQUEST_NAME));
+			clientThread.invokeLater(() -> consoleLines(Collections.singletonList(
+				"Build Guard: no rules from Quest Route yet. Is Quest Route on? Asked it to send them; tick Import again.")));
+			return;
+		}
+		configManager.setConfiguration(BuildGuardConfig.GROUP, "buildRules",
+			QuestRouteRules.toText(questRouteRules.rules()));
+		clientThread.invokeLater(() -> consoleLines(Collections.singletonList(
+			"Build Guard: imported " + questRouteRules.rules().size() + " rules from Quest Route.")));
+	}
+
+	/** Client thread. "Attack 65/75" per rule: current level over the cap or goal. */
+	private List<String> buildRuleLines()
+	{
+		List<String> out = new ArrayList<>();
+		for (BuildRule rule : BuildRule.ordered(rules))
+		{
+			Skill skill = rule.skill();
+			String level = skill == null ? "?" : String.valueOf(client.getRealSkillLevel(skill));
+			switch (rule.type())
+			{
+				case BuildRule.NO_XP:
+					out.add(rule.skillName() + " " + level + " (no XP at all)");
+					break;
+				case BuildRule.HARD_CAP:
+				case BuildRule.GOAL:
+					out.add(rule.skillName() + " " + level + "/" + rule.value()
+						+ (BuildRule.GOAL.equals(rule.type()) ? " (goal)" : ""));
+					break;
+				default:
+					out.add(rule.skillName() + " " + level + " (" + rule.describe() + ")");
+					break;
+			}
+		}
+		return out;
 	}
 
 	private void updateNavButton()
@@ -407,14 +482,8 @@ public class BuildGuardPlugin extends Plugin
 			clientToolbar.removeNavigation(navButton);
 			navButton = buildNavButton(panel, config.sidebarPosition());
 		}
-		if (config.partyShareBuild())
-		{
-			clientToolbar.addNavigation(navButton);
-		}
-		else
-		{
-			clientToolbar.removeNavigation(navButton);
-		}
+		// Always shown: the panel lists this account's rules whether or not it is shared.
+		clientToolbar.addNavigation(navButton);
 		redraw();
 	}
 
@@ -472,6 +541,8 @@ public class BuildGuardPlugin extends Plugin
 		}
 		atRisk = now;
 		riskReason = now.isEmpty() ? "" : style + " attack style";
+		ruleLines = buildRuleLines();
+		redraw();
 
 		// Only on the transition into risk, so re-reading the same style on a
 		// stat change does not repeat the warning every level-up.
@@ -684,7 +755,9 @@ public class BuildGuardPlugin extends Plugin
 		{
 			return;
 		}
-		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(partyService.isInParty(), roster);
+		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(
+			partyService.isInParty(), roster, ruleLines,
+			syncing() ? "from Quest Route" : "", config.partyShareBuild());
 		SwingUtilities.invokeLater(() -> p.render(view));
 	}
 
