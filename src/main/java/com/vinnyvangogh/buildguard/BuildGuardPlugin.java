@@ -168,12 +168,7 @@ public class BuildGuardPlugin extends Plugin
 		gimNoticePending = !config.gimMovedNoticeShown()
 			&& GimMoved.hadGimOn(key -> configManager.getConfiguration(BuildGuardConfig.GROUP, key));
 		panel = new BuildGuardPartyPanel();
-		navButton = NavigationButton.builder()
-			.tooltip("Build Guard: party")
-			.icon(icon())
-			.priority(9)
-			.panel(panel)
-			.build();
+		navButton = buildNavButton(panel, config.sidebarPosition());
 		reloadRules();
 		updateNavButton();
 		// Installed or turned on mid-session: no LOGGED_IN is coming, so say it now.
@@ -406,6 +401,12 @@ public class BuildGuardPlugin extends Plugin
 		{
 			roster.clear();
 		}
+		if (navButton != null && navButton.getPriority() != config.sidebarPosition())
+		{
+			// Priority is fixed at build time: drop the old button and make a new one.
+			clientToolbar.removeNavigation(navButton);
+			navButton = buildNavButton(panel, config.sidebarPosition());
+		}
 		if (config.partyShareBuild())
 		{
 			clientToolbar.addNavigation(navButton);
@@ -415,6 +416,16 @@ public class BuildGuardPlugin extends Plugin
 			clientToolbar.removeNavigation(navButton);
 		}
 		redraw();
+	}
+
+	static NavigationButton buildNavButton(BuildGuardPartyPanel panel, int priority)
+	{
+		return NavigationButton.builder()
+			.tooltip("Build Guard: party")
+			.icon(icon())
+			.priority(priority)
+			.panel(panel)
+			.build();
 	}
 
 	/** Client thread. Recomputes cap-buffer risk, warning snapshot, chat alert and opt-in style hiding. */
