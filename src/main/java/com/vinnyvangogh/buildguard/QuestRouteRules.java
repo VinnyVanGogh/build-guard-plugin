@@ -31,10 +31,14 @@ final class QuestRouteRules
 	static final String REQUEST_NAMESPACE = "build-guard";
 	static final String REQUEST_NAME = "build-rules-request";
 
+	/** Shown by Import when the request got no reply. */
+	static final String NOT_ANSWERING = "Quest Route not answering. Is Quest Route installed and turned on?";
+
 	private static final int MAX_RULES = 40;
 
 	private volatile List<BuildRule> rules = Collections.emptyList();
 	private volatile boolean received;
+	private volatile boolean importPending;
 
 	/** @return {@code true} if the message matched this protocol and was valid. */
 	boolean accept(PluginMessage event)
@@ -143,10 +147,52 @@ final class QuestRouteRules
 		return received;
 	}
 
+	/**
+	 * Marks an Import as waiting for Quest Route's reply. Call before posting the
+	 * request: the event bus delivers synchronously, so the reply can arrive
+	 * before the post returns.
+	 */
+	void beginImport()
+	{
+		importPending = true;
+	}
+
+	/** Whether an Import is still waiting for Quest Route's reply. */
+	boolean importPending()
+	{
+		return importPending;
+	}
+
+	/**
+	 * Call after a valid message was accepted. True once per {@link #beginImport},
+	 * meaning "this message answers the Import: copy the rules now".
+	 */
+	boolean takeImportReply()
+	{
+		if (!importPending)
+		{
+			return false;
+		}
+		importPending = false;
+		return true;
+	}
+
+	/** Call when the wait for a reply is over. True if no reply came: Quest Route is not answering. */
+	boolean timeOutImport()
+	{
+		if (!importPending)
+		{
+			return false;
+		}
+		importPending = false;
+		return true;
+	}
+
 	void clear()
 	{
 		rules = Collections.emptyList();
 		received = false;
+		importPending = false;
 	}
 
 	/** Rules as the text box reads them, one per line, for the Import button. */

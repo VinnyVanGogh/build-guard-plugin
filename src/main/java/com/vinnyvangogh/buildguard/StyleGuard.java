@@ -137,6 +137,19 @@ final class StyleGuard
 			return findings;
 		}
 
+		/** Whether any finding is blocked only because that skill's XP has not loaded yet. */
+		boolean anyXpUnknown()
+		{
+			for (Finding f : findings)
+			{
+				if (f.unknownXp())
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
 		/** Rules currently at or past their safe limit (or NO_XP). */
 		List<BuildRule> atLimitRules()
 		{
@@ -150,6 +163,49 @@ final class StyleGuard
 			}
 			return out;
 		}
+	}
+
+	/**
+	 * Everything one refresh decides from the same inputs: the assessment of the
+	 * selected style, the banner/overlay snapshot, and the style widgets to hide.
+	 * One code path for the plugin and its tests, so banner, overlay, chat and
+	 * hiding cannot disagree about whether a style is blocked.
+	 */
+	static final class Decision
+	{
+		final Assessment assessment;
+		final WarningSnapshot snapshot;
+		final Set<Integer> hide;
+
+		Decision(Assessment assessment, WarningSnapshot snapshot, Set<Integer> hide)
+		{
+			this.assessment = assessment;
+			this.snapshot = snapshot;
+			this.hide = hide;
+		}
+	}
+
+	static Decision decide(
+		boolean enabled,
+		boolean warnAttackStyle,
+		boolean hideCappedStyles,
+		List<String> styles,
+		int comMode,
+		int defensiveCasting,
+		List<BuildRule> rules,
+		SkillXp xp,
+		Map<Skill, Integer> realLevels,
+		int globalBuffer,
+		Map<Skill, QuestLockoutStore.Lockout> lockouts)
+	{
+		Set<Skill> trained = AttackStyleXp.skillsTrained(styles, comMode, defensiveCasting);
+		String style = AttackStyleXp.styleName(styles, comMode, defensiveCasting);
+		Assessment assessment = assess(trained, rules, xp, globalBuffer);
+		WarningSnapshot snapshot = enabled && warnAttackStyle
+			? buildSnapshot(style, trained, rules, xp, realLevels, globalBuffer, lockouts)
+			: WarningSnapshot.NONE;
+		Set<Integer> hide = widgetIdsToHide(enabled, hideCappedStyles, styles, rules, xp, globalBuffer);
+		return new Decision(assessment, snapshot, hide);
 	}
 
 	private StyleGuard()

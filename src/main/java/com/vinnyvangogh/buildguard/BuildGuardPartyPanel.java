@@ -27,14 +27,18 @@ class BuildGuardPartyPanel extends PluginPanel
 		/** "from Quest Route" while synced, else empty. */
 		final String ruleSource;
 		final boolean sharing;
+		/** Result of the last Import from Quest Route, or empty. */
+		final String importStatus;
 
-		View(boolean inParty, PartyRoster party, List<String> ruleLines, String ruleSource, boolean sharing)
+		View(boolean inParty, PartyRoster party, List<String> ruleLines, String ruleSource, boolean sharing,
+			String importStatus)
 		{
 			this.inParty = inParty;
 			this.party = party;
 			this.ruleLines = ruleLines;
 			this.ruleSource = ruleSource;
 			this.sharing = sharing;
+			this.importStatus = importStatus == null ? "" : importStatus;
 		}
 	}
 
@@ -62,6 +66,10 @@ class BuildGuardPartyPanel extends PluginPanel
 		for (String s : v.ruleLines)
 		{
 			line(s);
+		}
+		if (!v.importStatus.isEmpty())
+		{
+			line(v.importStatus);
 		}
 		if (!v.sharing)
 		{

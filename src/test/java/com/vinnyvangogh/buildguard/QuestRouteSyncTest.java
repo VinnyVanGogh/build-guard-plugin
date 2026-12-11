@@ -188,6 +188,43 @@ public class QuestRouteSyncTest
 	}
 
 	@Test
+	public void importWithNoReplyTimesOutAsNotAnswering()
+	{
+		QuestRouteRules qr = new QuestRouteRules();
+		qr.beginImport();
+		assertTrue(qr.importPending());
+		assertTrue(qr.timeOutImport());
+		assertFalse(qr.importPending());
+		// A second timeout, or a late reply, is not an import.
+		assertFalse(qr.timeOutImport());
+		assertTrue(qr.accept(msg(1, Collections.singletonList(rule("Attack", 65, null, null)))));
+		assertFalse(qr.takeImportReply());
+		assertTrue(QuestRouteRules.NOT_ANSWERING.startsWith("Quest Route not answering"));
+	}
+
+	@Test
+	public void importReplyIsTakenOnceAndBeatsTheTimeout()
+	{
+		QuestRouteRules qr = new QuestRouteRules();
+		qr.beginImport();
+		assertTrue(qr.accept(msg(1, Collections.singletonList(rule("Attack", 65, null, null)))));
+		assertTrue(qr.takeImportReply());
+		assertFalse(qr.takeImportReply());
+		assertFalse(qr.timeOutImport());
+	}
+
+	@Test
+	public void staleRulesDoNotCountAsAnImportReply()
+	{
+		// Quest Route answered an earlier request. A new Import still waits for a fresh reply.
+		QuestRouteRules qr = new QuestRouteRules();
+		qr.accept(msg(1, Collections.singletonList(rule("Attack", 65, null, null))));
+		assertTrue(qr.received());
+		qr.beginImport();
+		assertTrue(qr.timeOutImport());
+	}
+
+	@Test
 	public void absentQuestRouteLeavesOwnRulesAlone()
 	{
 		QuestRouteRules qr = new QuestRouteRules();
