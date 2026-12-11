@@ -190,8 +190,8 @@ public class StyleGuardTest
 			assertNull(new BuildGuardOverlay(() -> safe, enabledOn).render(g));
 			assertNull(new BuildGuardOverlay(() -> atLimit, warnOff).render(g));
 			assertNull(new BuildGuardOverlay(() -> atLimit, disabled).render(g));
-			assertNotNull(new BuildGuardOverlay(() -> near, enabledOn).render(g));
-			assertNotNull(new BuildGuardOverlay(() -> atLimit, enabledOn).render(g));
+			assertNotNull(new BuildGuardOverlay(() -> near, enabledOn, () -> bold, () -> plain).render(g));
+			assertNotNull(new BuildGuardOverlay(() -> atLimit, enabledOn, () -> bold, () -> plain).render(g));
 		}
 		finally
 		{
