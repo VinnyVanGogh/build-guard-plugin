@@ -73,7 +73,8 @@ public interface BuildGuardConfig extends Config
 		keyName = "buildRules",
 		name = "Build rules",
 		description = "One per line or comma: 'Defence: 1' caps Defence at 1, 'Attack: 65 buffer 1500' overrides"
-			+ " the XP buffer, 'Prayer: none' means no XP, 'Strength: goal 99' and 'Ranged: soft' only inform",
+			+ " the XP buffer (47,000 / 47 000 / 47k all work), 'Prayer: none' means no XP,"
+			+ " 'Defence: quests only' flags any style that trains it, 'Strength: goal 99' and 'Ranged: soft' only inform",
 		section = displaySection,
 		position = 1
 	)
@@ -117,6 +118,18 @@ public interface BuildGuardConfig extends Config
 	default boolean hideCappedStyles()
 	{
 		return false;
+	}
+
+	@ConfigItem(
+		keyName = "notifyOnRisk",
+		name = "Notify when a rule would break",
+		description = "Also send a RuneLite notification the moment a style switch or an XP drop puts a rule at its limit (follows your RuneLite notification settings)",
+		section = displaySection,
+		position = 10
+	)
+	default boolean notifyOnRisk()
+	{
+		return true;
 	}
 
 	@ConfigItem(

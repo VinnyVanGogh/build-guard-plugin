@@ -42,6 +42,7 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
+import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatColorType;
 import net.runelite.client.chat.ChatMessageBuilder;
@@ -115,6 +116,9 @@ public class BuildGuardPlugin extends Plugin
 	private ChatMessageManager chatMessageManager;
 
 	@Inject
+	private Notifier notifier;
+
+	@Inject
 	private ClientToolbar clientToolbar;
 
 	@Inject
@@ -148,6 +152,9 @@ public class BuildGuardPlugin extends Plugin
 	private static final int XP_RETRY_TICKS = 10;
 
 	private volatile List<String> ruleLines = Collections.emptyList();
+	/** The Build rules box as parsed ("Attack 65, buffer 47,000"), and the pieces it could not read. */
+	private volatile List<String> ruleReadBack = Collections.emptyList();
+	private volatile List<String> ruleProblems = Collections.emptyList();
 	private volatile String importStatus = "";
 	private volatile ScheduledFuture<?> importTimeout;
 	private volatile int xpRetryTicks;
@@ -226,6 +233,8 @@ public class BuildGuardPlugin extends Plugin
 		importStatus = "";
 		xpRetryTicks = 0;
 		ruleLines = Collections.emptyList();
+		ruleReadBack = Collections.emptyList();
+		ruleProblems = Collections.emptyList();
 		rules = Collections.emptyList();
 		atRisk = Collections.emptyList();
 		riskReason = "";
@@ -465,11 +474,20 @@ public class BuildGuardPlugin extends Plugin
 	private void reloadRules()
 	{
 		String text = config.buildRules();
-		for (String problem : RuleText.problems(text))
+		List<String> problems = RuleText.problems(text);
+		for (String problem : problems)
 		{
 			log.debug("build rule not understood: {}", problem);
 		}
-		rules = syncing() ? questRouteRules.rules() : RuleText.parse(text);
+		ruleProblems = problems;
+		List<BuildRule> typed = RuleText.parse(text);
+		List<String> readBack = new ArrayList<>();
+		for (BuildRule rule : typed)
+		{
+			readBack.add(RuleText.echo(rule));
+		}
+		ruleReadBack = readBack;
+		rules = syncing() ? questRouteRules.rules() : typed;
 	}
 
 	/** Whether Quest Route's rules are in force: the setting is on and Quest Route has sent some. */
@@ -636,32 +654,24 @@ public class BuildGuardPlugin extends Plugin
 
 		updateHiddenWidgets(weaponType, decision.hide);
 
-		boolean newlyAtRisk = false;
-		for (BuildRule rule : now)
-		{
-			if (!containsSkill(atRisk, rule.skillName()))
-			{
-				newlyAtRisk = true;
-			}
-		}
+		StyleGuard.Alert alert = StyleGuard.alertFor(atRisk, now, style);
 		atRisk = now;
 		riskReason = now.isEmpty() ? "" : style + " attack style";
 		refreshRuleLines();
 
-		// Only on the transition into risk, so re-reading the same style on a
-		// stat change does not repeat the warning every level-up.
-		if (newlyAtRisk && config.enabled() && config.warnAttackStyle())
+		// Only on the transition into risk (a style switch, or the first XP drop
+		// past the safe limit), so re-reading the same style on a stat change does
+		// not repeat the warning every level-up.
+		if (alert != null && config.enabled() && config.warnAttackStyle())
 		{
-			List<String> parts = new ArrayList<>();
-			for (BuildRule rule : now)
-			{
-				parts.add(rule.skillName() + " (" + rule.describe() + ")");
-			}
 			chatMessageManager.queue(QueuedMessage.builder()
 				.type(ChatMessageType.GAMEMESSAGE)
-				.runeLiteFormattedMessage("<col=ff0000>Build Guard: " + style + " trains "
-					+ String.join(", ", parts) + ". Change attack style before attacking.</col>")
+				.runeLiteFormattedMessage(alert.chat())
 				.build());
+			if (config.notifyOnRisk())
+			{
+				notifier.notify(alert.notification());
+			}
 		}
 		dirty = true;
 	}
@@ -861,7 +871,8 @@ public class BuildGuardPlugin extends Plugin
 		}
 		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(
 			partyService.isInParty(), roster, ruleLines,
-			syncing() ? "from Quest Route" : "", config.partyShareBuild(), importStatus);
+			syncing() ? "from Quest Route" : "", config.partyShareBuild(), importStatus,
+			ruleReadBack, ruleProblems);
 		SwingUtilities.invokeLater(() -> p.render(view));
 	}
 
@@ -925,18 +936,6 @@ public class BuildGuardPlugin extends Plugin
 			.type(ChatMessageType.GAMEMESSAGE)
 			.runeLiteFormattedMessage(GimMoved.MESSAGE)
 			.build());
-	}
-
-	private static boolean containsSkill(List<BuildRule> list, String skill)
-	{
-		for (BuildRule rule : list)
-		{
-			if (rule.skillName().equalsIgnoreCase(skill))
-			{
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/** The bundled icon.png (48x48) scaled to the 16x16 the sidebar draws. */

@@ -93,6 +93,8 @@ public class GimMovedTest
 		// Quest Route rule sync and import (RUNELITE-765).
 		expected.add(BuildGuardConfig.RULES_FROM_QUEST_ROUTE_KEY);
 		expected.add(BuildGuardConfig.IMPORT_FROM_QUEST_ROUTE_KEY);
+		// RuneLite notification when a rule would break (RUNELITE-765 send-back).
+		expected.add("notifyOnRisk");
 		assertEquals(expected, declaredKeys());
 	}
 

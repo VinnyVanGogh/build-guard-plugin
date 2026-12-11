@@ -32,6 +32,15 @@ class BuildRule
 	static final String SOFT_CAP = "SOFT_CAP";
 	static final String GOAL = "GOAL";
 
+	/**
+	 * The skill may only move through quest rewards: combat XP in it breaks the
+	 * build, quest XP is the plan. Not part of the generated vectors, so it is
+	 * never {@link #blocking()} -- a quest that rewards XP in this skill is
+	 * still fine for the quest verdicts. Only the attack-style warning treats it
+	 * as a limit, through {@link #styleBlocking()}.
+	 */
+	static final String QUESTS_ONLY = "QUESTS_ONLY";
+
 	@SerializedName("skill")
 	private String skill;
 
@@ -158,6 +167,16 @@ class BuildRule
 		return blocking || NO_XP.equals(type()) || HARD_CAP.equals(type());
 	}
 
+	/**
+	 * Whether training this skill in combat breaks the rule: everything that
+	 * {@link #blocking()} covers, plus QUESTS_ONLY. Used by the attack-style
+	 * warning and hiding only, never by the quest verdicts.
+	 */
+	boolean styleBlocking()
+	{
+		return blocking() || QUESTS_ONLY.equals(type());
+	}
+
 	String note()
 	{
 		return note == null ? "" : note;
@@ -203,6 +222,8 @@ class BuildRule
 				return "warns, never blocks";
 			case GOAL:
 				return hasValue() ? "goal " + value : "goal";
+			case QUESTS_ONLY:
+				return "quests only";
 			default:
 				// A type this build does not know. Shown rather than hidden: a
 				// rule silently missing from this list is worse than one
@@ -240,6 +261,8 @@ class BuildRule
 				return 2;
 			case GOAL:
 				return 3;
+			case QUESTS_ONLY:
+				return 1;
 			default:
 				return 4;
 		}

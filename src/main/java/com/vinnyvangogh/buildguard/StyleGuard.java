@@ -235,7 +235,7 @@ final class StyleGuard
 		for (BuildRule rule : rules)
 		{
 			Skill skill = rule.skill();
-			if (skill == null || !trained.contains(skill) || !rule.blocking())
+			if (skill == null || !trained.contains(skill) || !rule.styleBlocking())
 			{
 				continue;
 			}
@@ -254,7 +254,7 @@ final class StyleGuard
 
 	private static Finding evaluateRule(BuildRule rule, Skill skill, SkillXp skillXp, int globalBuffer)
 	{
-		if (BuildRule.NO_XP.equals(rule.type()) || !rule.hasValue())
+		if (BuildRule.NO_XP.equals(rule.type()) || BuildRule.QUESTS_ONLY.equals(rule.type()) || !rule.hasValue())
 		{
 			return new Finding(rule, Severity.AT_LIMIT, 0L, 0L, 0L, false, false);
 		}
@@ -325,7 +325,9 @@ final class StyleGuard
 		String skillUpper = primary.rule().skillName().toUpperCase(Locale.ROOT);
 		String headline = buildHeadline(primary, skillUpper);
 		String detail = buildDetail(safeStyle, assessment.findings());
-		String overlayLeft = primary.rule().skillName() + " cap";
+		String overlayLeft = BuildRule.QUESTS_ONLY.equals(primary.rule().type())
+			? primary.rule().skillName()
+			: primary.rule().skillName() + " cap";
 		String overlayRight = buildOverlayRight(primary);
 
 		return new WarningSnapshot(severity, safeStyle, headline, detail, lockoutLine, overlayLeft, overlayRight);
@@ -418,6 +420,10 @@ final class StyleGuard
 		{
 			return "BUILD GUARD: " + skillUpper + " NO XP";
 		}
+		if (BuildRule.QUESTS_ONLY.equals(primary.rule().type()))
+		{
+			return "BUILD GUARD: " + skillUpper + " QUESTS ONLY";
+		}
 		if (primary.severity() == Severity.AT_LIMIT)
 		{
 			return primary.overCap()
@@ -444,6 +450,10 @@ final class StyleGuard
 		{
 			return rule.skillName() + " (no xp at all)";
 		}
+		if (BuildRule.QUESTS_ONLY.equals(rule.type()))
+		{
+			return rule.skillName() + " (quests only)";
+		}
 		if (f.unknownXp())
 		{
 			return rule.skillName() + " (cap " + rule.value() + ", XP unknown)";
@@ -469,6 +479,10 @@ final class StyleGuard
 		{
 			return "NO XP";
 		}
+		if (BuildRule.QUESTS_ONLY.equals(rule.type()))
+		{
+			return "QUESTS ONLY";
+		}
 		if (primary.unknownXp())
 		{
 			return "Cap " + rule.value();
@@ -482,6 +496,71 @@ final class StyleGuard
 			return "AT LIMIT (" + formatExact(Math.max(0L, primary.xpToNextLevel())) + " to " + (rule.value() + 1) + ")";
 		}
 		return formatExact(primary.xpToSafeLimit()) + " XP left";
+	}
+
+	/** The chat line and notification text for one transition into risk. */
+	static final class Alert
+	{
+		private final String chat;
+		private final String notification;
+
+		Alert(String chat, String notification)
+		{
+			this.chat = chat;
+			this.notification = notification;
+		}
+
+		/** RuneLite-formatted red chat line. */
+		String chat()
+		{
+			return chat;
+		}
+
+		/** Plain text for the RuneLite notification. */
+		String notification()
+		{
+			return notification;
+		}
+	}
+
+	/**
+	 * What to tell the player when the set of at-limit rules changes, or null
+	 * when nothing is new. Fires on the way into risk only -- a style switch onto
+	 * a capped skill, or the first XP drop past the safe limit -- so the same
+	 * risk re-read on the next stat change does not repeat.
+	 */
+	static Alert alertFor(List<BuildRule> previous, List<BuildRule> now, String style)
+	{
+		if (now == null || now.isEmpty())
+		{
+			return null;
+		}
+		boolean fresh = false;
+		List<String> parts = new ArrayList<>();
+		for (BuildRule rule : now)
+		{
+			parts.add(rule.skillName() + " (" + rule.describe() + ")");
+			boolean known = false;
+			if (previous != null)
+			{
+				for (BuildRule old : previous)
+				{
+					if (old.skillName().equalsIgnoreCase(rule.skillName()))
+					{
+						known = true;
+					}
+				}
+			}
+			fresh |= !known;
+		}
+		if (!fresh)
+		{
+			return null;
+		}
+		String safeStyle = style == null || style.isEmpty() ? "This attack style" : style;
+		String plain = "Build Guard: " + safeStyle + " trains " + String.join(", ", parts)
+			+ ". Change attack style before attacking.";
+		return new Alert("<col=ff0000>" + plain + "</col>", plain);
 	}
 
 	private static String formatExact(long xp)

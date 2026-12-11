@@ -151,7 +151,7 @@ final class AttackStyleXp
 		for (BuildRule rule : rules)
 		{
 			Skill skill = rule.skill();
-			if (skill == null || !trained.contains(skill) || !rule.blocking())
+			if (skill == null || !trained.contains(skill) || !rule.styleBlocking())
 			{
 				continue;
 			}

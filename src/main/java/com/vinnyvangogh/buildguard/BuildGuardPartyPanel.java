@@ -29,10 +29,16 @@ class BuildGuardPartyPanel extends PluginPanel
 		final boolean sharing;
 		/** Result of the last Import from Quest Route, or empty. */
 		final String importStatus;
+		/** Each rule as read from the Build rules box ("Attack 65, buffer 47,000"), empty while synced. */
+		final List<String> readBack;
+		/** Pieces of the Build rules box that were not understood and so are not in force. */
+		final List<String> problems;
 
 		View(boolean inParty, PartyRoster party, List<String> ruleLines, String ruleSource, boolean sharing,
-			String importStatus)
+			String importStatus, List<String> readBack, List<String> problems)
 		{
+			this.readBack = readBack;
+			this.problems = problems;
 			this.inParty = inParty;
 			this.party = party;
 			this.ruleLines = ruleLines;
@@ -66,6 +72,22 @@ class BuildGuardPartyPanel extends PluginPanel
 		for (String s : v.ruleLines)
 		{
 			line(s);
+		}
+		if (!v.readBack.isEmpty())
+		{
+			heading("Read from your rules box");
+			for (String s : v.readBack)
+			{
+				line(s);
+			}
+		}
+		if (!v.problems.isEmpty())
+		{
+			heading("Not understood (ignored)");
+			for (String s : v.problems)
+			{
+				line(s);
+			}
 		}
 		if (!v.importStatus.isEmpty())
 		{
