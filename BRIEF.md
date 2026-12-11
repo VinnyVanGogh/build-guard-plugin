@@ -68,6 +68,30 @@ experience is left under each. Nothing about anyone else.
   "I do not want XP here" configuration, shipped by RuneLite. `xptracker` and
   `skillcalculator` both read and project the player's own experience.
 
+**1a. "Quests only" rule, with an optional hide — allowed, with precedent.**
+
+What the player now knows: that the attack style they have selected would train
+a skill they have declared quest-only (e.g. Defence 5 → 20 through quest
+rewards, never combat), flagged by the red overlay line, a chat message and a
+RuneLite notification at the moment they select it or an XP drop crosses a
+limit. With *Hide capped attack styles* on, those style buttons are hidden.
+
+- *Nearest rule.* Menu Restrictions and Interface Restrictions. This adds no
+  menu entry, removes no menu entry, and moves or resizes nothing: it only
+  sets `setHidden` on combat-style buttons, exactly as `attackstyles` does, and
+  it is off by default.
+- *Precedent.* The same `attackstyles` plugin: `warnForDefence`
+  (`AttackStylesConfig.java:52`) warns when a style that trains a skill the
+  player has chosen not to train is selected, and `removeWarnedStyles`
+  (`AttackStylesConfig.java:113-118`, `AttackStylesPlugin.java:449-453`) hides
+  those style widgets. A quests-only rule is that warn/hide option with the
+  skill chosen by a rule instead of five fixed checkboxes. Quest XP in that
+  skill stays allowed: the rule is not `blocking()` for the quest verdicts and
+  only the attack-style check reads it (`BuildRule.styleBlocking()`).
+  Notifications go through the base client's `Notifier`, as `attackstyles`-era
+  plugins such as `idlenotifier` do, and respect the player's RuneLite
+  notification settings.
+
 **2. A verdict per quest, with its reason — allowed, with precedent.**
 
 What the player now knows: whether their own account can do a quest, from

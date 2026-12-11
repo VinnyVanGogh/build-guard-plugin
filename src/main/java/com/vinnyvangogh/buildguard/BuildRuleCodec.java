@@ -181,7 +181,8 @@ final class BuildRuleCodec
 	private static boolean known(String type)
 	{
 		return BuildRule.NO_XP.equals(type) || BuildRule.HARD_CAP.equals(type)
-			|| BuildRule.SOFT_CAP.equals(type) || BuildRule.GOAL.equals(type);
+			|| BuildRule.SOFT_CAP.equals(type) || BuildRule.GOAL.equals(type)
+			|| BuildRule.QUESTS_ONLY.equals(type);
 	}
 
 	private static String key(String skill)

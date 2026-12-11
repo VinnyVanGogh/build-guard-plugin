@@ -31,6 +31,12 @@ public interface BuildGuardConfig extends Config
 	/** Frozen key for the sidebar button order. */
 	String SIDEBAR_POSITION_KEY = "sidebarPosition";
 
+	/** Frozen key: use Quest Route's rules while it is present. */
+	String RULES_FROM_QUEST_ROUTE_KEY = "rulesFromQuestRoute";
+
+	/** The "Import from Quest Route" switch, which the plugin unticks after copying. */
+	String IMPORT_FROM_QUEST_ROUTE_KEY = "importFromQuestRoute";
+
 	/** Where the sidebar button sat before it became a setting. */
 	int DEFAULT_SIDEBAR_POSITION = 9;
 
@@ -67,7 +73,8 @@ public interface BuildGuardConfig extends Config
 		keyName = "buildRules",
 		name = "Build rules",
 		description = "One per line or comma: 'Defence: 1' caps Defence at 1, 'Attack: 65 buffer 1500' overrides"
-			+ " the XP buffer, 'Prayer: none' means no XP, 'Strength: goal 99' and 'Ranged: soft' only inform",
+			+ " the XP buffer (47,000 / 47 000 / 47k all work), 'Prayer: none' means no XP,"
+			+ " 'Defence: quests only' flags any style that trains it, 'Strength: goal 99' and 'Ranged: soft' only inform",
 		section = displaySection,
 		position = 1
 	)
@@ -114,6 +121,18 @@ public interface BuildGuardConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "notifyOnRisk",
+		name = "Notify when a rule would break",
+		description = "Also send a RuneLite notification the moment a style switch or an XP drop puts a rule at its limit (follows your RuneLite notification settings)",
+		section = displaySection,
+		position = 10
+	)
+	default boolean notifyOnRisk()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "showUpdateNotes",
 		name = "Show update notes in chat",
 		description = "After the plugin updates, say what is new in the game chat once, on your next login.",
@@ -141,13 +160,38 @@ public interface BuildGuardConfig extends Config
 	@ConfigItem(
 		keyName = SIDEBAR_POSITION_KEY,
 		name = "Sidebar position",
-		description = "Order of the Build Guard sidebar button. Lower numbers sit nearer the top. Only shown while party sharing is on.",
+		description = "Order of the Build Guard sidebar button. Lower numbers sit nearer the top.",
 		section = displaySection,
 		position = 7
 	)
 	default int sidebarPosition()
 	{
 		return DEFAULT_SIDEBAR_POSITION;
+	}
+
+	@ConfigItem(
+		keyName = RULES_FROM_QUEST_ROUTE_KEY,
+		name = "Rules from Quest Route",
+		description = "Use the build rules from the Quest Route plugin, live, instead of the box above."
+			+ " Read-only while Quest Route is installed and has sent rules; with it absent, your own rules apply.",
+		section = displaySection,
+		position = 8
+	)
+	default boolean rulesFromQuestRoute()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = IMPORT_FROM_QUEST_ROUTE_KEY,
+		name = "Import from Quest Route",
+		description = "Tick to copy Quest Route's build rules into the Build rules box above. It unticks itself.",
+		section = displaySection,
+		position = 9
+	)
+	default boolean importFromQuestRoute()
+	{
+		return false;
 	}
 
 	/** The last version stamp whose update notes were handled; written by the plugin, never shown. */

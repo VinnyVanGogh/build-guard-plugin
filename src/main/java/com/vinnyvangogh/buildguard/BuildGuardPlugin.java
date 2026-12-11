@@ -13,6 +13,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
@@ -39,12 +42,14 @@ import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
+import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatColorType;
 import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PartyChanged;
@@ -111,6 +116,9 @@ public class BuildGuardPlugin extends Plugin
 	private ChatMessageManager chatMessageManager;
 
 	@Inject
+	private Notifier notifier;
+
+	@Inject
 	private ClientToolbar clientToolbar;
 
 	@Inject
@@ -123,6 +131,12 @@ public class BuildGuardPlugin extends Plugin
 	private OverlayManager overlayManager;
 
 	@Inject
+	private EventBus eventBus;
+
+	@Inject
+	private ScheduledExecutorService executor;
+
+	@Inject
 	private BuildGuardBannerOverlay bannerOverlay;
 
 	@Inject
@@ -130,6 +144,22 @@ public class BuildGuardPlugin extends Plugin
 
 	private final PartyRoster roster = new PartyRoster();
 	private final QuestLockoutStore lockoutStore = new QuestLockoutStore();
+	private final QuestRouteRules questRouteRules = new QuestRouteRules();
+	/** How long Import waits for Quest Route to answer before saying it is not answering. */
+	private static final long IMPORT_REPLY_WAIT_MS = 1_500;
+
+	/** Ticks to keep re-reading XP after a refresh found a skill's XP not loaded yet (login race). */
+	private static final int XP_RETRY_TICKS = 10;
+
+	private volatile List<String> ruleLines = Collections.emptyList();
+	/** The Build rules box as parsed ("Attack 65, buffer 47,000"), and the pieces it could not read. */
+	private volatile List<String> ruleReadBack = Collections.emptyList();
+	private volatile List<String> ruleProblems = Collections.emptyList();
+	private volatile String importStatus = "";
+	private volatile ScheduledFuture<?> importTimeout;
+	private volatile int xpRetryTicks;
+	/** Set by the last style refresh: a trained, ruled skill's XP was not loaded. */
+	private volatile boolean xpUnknown;
 	private BuildGuardPartyPanel panel;
 	private NavigationButton navButton;
 
@@ -171,10 +201,14 @@ public class BuildGuardPlugin extends Plugin
 		navButton = buildNavButton(panel, config.sidebarPosition());
 		reloadRules();
 		updateNavButton();
+		// Ask Quest Route (if installed) to send its rules now; it also sends on its own startup and changes.
+		eventBus.post(new PluginMessage(QuestRouteRules.REQUEST_NAMESPACE, QuestRouteRules.REQUEST_NAME));
 		// Installed or turned on mid-session: no LOGGED_IN is coming, so say it now.
 		startedLoggedIn = client.getGameState() == GameState.LOGGED_IN;
 		clientThread.invokeLater(() ->
 		{
+			// The rules list is shown even logged out, so it never waits on a stat or style event.
+			refreshRuleLines();
 			if (client.getGameState() == GameState.LOGGED_IN)
 			{
 				postUpdateNotes();
@@ -194,6 +228,13 @@ public class BuildGuardPlugin extends Plugin
 		clientToolbar.removeNavigation(navButton);
 		roster.clear();
 		lockoutStore.clear();
+		questRouteRules.clear();
+		cancelImportTimeout();
+		importStatus = "";
+		xpRetryTicks = 0;
+		ruleLines = Collections.emptyList();
+		ruleReadBack = Collections.emptyList();
+		ruleProblems = Collections.emptyList();
 		rules = Collections.emptyList();
 		atRisk = Collections.emptyList();
 		riskReason = "";
@@ -226,11 +267,21 @@ public class BuildGuardPlugin extends Plugin
 			}
 			return;
 		}
+		if (BuildGuardConfig.IMPORT_FROM_QUEST_ROUTE_KEY.equals(event.getKey()))
+		{
+			if ("true".equals(event.getNewValue()))
+			{
+				configManager.setConfiguration(BuildGuardConfig.GROUP, BuildGuardConfig.IMPORT_FROM_QUEST_ROUTE_KEY, false);
+				importFromQuestRoute();
+			}
+			return;
+		}
 		reloadRules();
 		updateNavButton();
 		lastSent = null;
 		clientThread.invokeLater(() ->
 		{
+			refreshRuleLines();
 			if (client.getGameState() == GameState.LOGGED_IN)
 			{
 				refreshStyleRisk();
@@ -254,6 +305,15 @@ public class BuildGuardPlugin extends Plugin
 	public void onStatChanged(StatChanged event)
 	{
 		Skill changed = event.getSkill();
+		for (BuildRule rule : rules)
+		{
+			if (rule.skill() == changed)
+			{
+				// Level may have moved: keep "Attack 65/75" current whatever the style does.
+				refreshRuleLines();
+				break;
+			}
+		}
 		if (lockoutStore.snapshot().containsKey(changed))
 		{
 			refreshStyleRisk();
@@ -293,6 +353,21 @@ public class BuildGuardPlugin extends Plugin
 	@Subscribe
 	public void onPluginMessage(PluginMessage event)
 	{
+		if (questRouteRules.accept(event))
+		{
+			if (questRouteRules.takeImportReply())
+			{
+				finishImport();
+			}
+			reloadRules();
+			lastSent = null;
+			clientThread.invokeLater(() ->
+			{
+				refreshRuleLines();
+				refreshStyleRisk();
+			});
+			return;
+		}
 		if (!lockoutStore.accept(event))
 		{
 			return;
@@ -316,11 +391,14 @@ public class BuildGuardPlugin extends Plugin
 		{
 			postUpdateNotes();
 			showGimNotice();
+			xpRetryTicks = XP_RETRY_TICKS;
+			refreshRuleLines();
 			refreshStyleRisk();
 			dirty = true;
 		}
 		else if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
+			refreshRuleLines();
 			warningSnapshot = WarningSnapshot.NONE;
 			atRisk = Collections.emptyList();
 			riskReason = "";
@@ -333,6 +411,14 @@ public class BuildGuardPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick tick)
 	{
+		if (xpUnknown && xpRetryTicks > 0)
+		{
+			// A skill's XP was not loaded at the last refresh (stats packet still
+			// in flight after login), which reads as blocked. Look again.
+			xpRetryTicks--;
+			refreshRuleLines();
+			refreshStyleRisk();
+		}
 		ticksSinceSend++;
 		if (!dirty || ticksSinceSend < SEND_INTERVAL_TICKS)
 		{
@@ -388,11 +474,124 @@ public class BuildGuardPlugin extends Plugin
 	private void reloadRules()
 	{
 		String text = config.buildRules();
-		rules = RuleText.parse(text);
-		for (String problem : RuleText.problems(text))
+		List<String> problems = RuleText.problems(text);
+		for (String problem : problems)
 		{
 			log.debug("build rule not understood: {}", problem);
 		}
+		ruleProblems = problems;
+		List<BuildRule> typed = RuleText.parse(text);
+		List<String> readBack = new ArrayList<>();
+		for (BuildRule rule : typed)
+		{
+			readBack.add(RuleText.echo(rule));
+		}
+		ruleReadBack = readBack;
+		rules = syncing() ? questRouteRules.rules() : typed;
+	}
+
+	/** Whether Quest Route's rules are in force: the setting is on and Quest Route has sent some. */
+	private boolean syncing()
+	{
+		return config.rulesFromQuestRoute() && questRouteRules.received();
+	}
+
+	/**
+	 * Import button. Always asks Quest Route for its rules and copies the reply
+	 * into the Build rules box (works with sync off). If nothing answers within
+	 * {@link #IMPORT_REPLY_WAIT_MS}, says Quest Route is not answering and leaves
+	 * the box alone.
+	 */
+	private void importFromQuestRoute()
+	{
+		cancelImportTimeout();
+		importStatus = "Asking Quest Route for its rules...";
+		redraw();
+		// Pending first: the bus is synchronous, so the reply can land inside post().
+		questRouteRules.beginImport();
+		eventBus.post(new PluginMessage(QuestRouteRules.REQUEST_NAMESPACE, QuestRouteRules.REQUEST_NAME));
+		if (!questRouteRules.importPending())
+		{
+			// Already answered inside post().
+			return;
+		}
+		importTimeout = executor.schedule(this::importTimedOut, IMPORT_REPLY_WAIT_MS, TimeUnit.MILLISECONDS);
+	}
+
+	/** Quest Route answered an Import: copy its rules into the box. */
+	private void finishImport()
+	{
+		cancelImportTimeout();
+		List<BuildRule> sent = questRouteRules.rules();
+		configManager.setConfiguration(BuildGuardConfig.GROUP, "buildRules", QuestRouteRules.toText(sent));
+		setImportStatus("Imported " + sent.size() + " rules from Quest Route.");
+	}
+
+	/** Runs on the executor once the reply wait is over. */
+	private void importTimedOut()
+	{
+		if (questRouteRules.timeOutImport())
+		{
+			setImportStatus(QuestRouteRules.NOT_ANSWERING);
+		}
+	}
+
+	private void setImportStatus(String text)
+	{
+		importStatus = text;
+		redraw();
+		clientThread.invokeLater(() ->
+		{
+			if (client.getGameState() == GameState.LOGGED_IN)
+			{
+				consoleLines(Collections.singletonList("Build Guard: " + text));
+			}
+		});
+	}
+
+	private void cancelImportTimeout()
+	{
+		ScheduledFuture<?> pending = importTimeout;
+		if (pending != null)
+		{
+			pending.cancel(false);
+			importTimeout = null;
+		}
+	}
+
+	/** Client thread. Rebuilds the panel's rules list from the current rules and levels, then redraws. */
+	private void refreshRuleLines()
+	{
+		ruleLines = buildRuleLines();
+		redraw();
+	}
+
+	/** Client thread. "Attack 65/75" per rule: current level over the cap or goal. */
+	private List<String> buildRuleLines()
+	{
+		boolean loggedIn = client.getGameState() == GameState.LOGGED_IN;
+		List<String> out = new ArrayList<>();
+		for (BuildRule rule : BuildRule.ordered(rules))
+		{
+			Skill skill = rule.skill();
+			int real = skill == null || !loggedIn ? 0 : client.getRealSkillLevel(skill);
+			String level = real > 0 ? String.valueOf(real) : "?";
+			switch (rule.type())
+			{
+				case BuildRule.NO_XP:
+					out.add(rule.skillName() + " " + level + " (no XP at all)");
+					break;
+				case BuildRule.HARD_CAP:
+				case BuildRule.GOAL:
+					out.add(rule.skillName() + " " + level + "/" + rule.value()
+						+ (BuildRule.GOAL.equals(rule.type()) ? " (goal)" : ""));
+					break;
+				default:
+					out.add(rule.skillName() + " " + level + " (" + rule.describe() + ")");
+					break;
+			}
+		}
+		return out;
 	}
 
 	private void updateNavButton()
@@ -407,14 +606,8 @@ public class BuildGuardPlugin extends Plugin
 			clientToolbar.removeNavigation(navButton);
 			navButton = buildNavButton(panel, config.sidebarPosition());
 		}
-		if (config.partyShareBuild())
-		{
-			clientToolbar.addNavigation(navButton);
-		}
-		else
-		{
-			clientToolbar.removeNavigation(navButton);
-		}
+		// Always shown: the panel lists this account's rules whether or not it is shared.
+		clientToolbar.addNavigation(navButton);
 		redraw();
 	}
 
@@ -452,41 +645,33 @@ public class BuildGuardPlugin extends Plugin
 		SkillXp xp = readSkillXp(levels);
 		int buffer = config.xpBuffer();
 
-		StyleGuard.Assessment assessment = StyleGuard.assess(trained, rules, xp, buffer);
-		List<BuildRule> now = assessment.atLimitRules();
-		warningSnapshot = config.enabled() && config.warnAttackStyle()
-			? StyleGuard.buildSnapshot(style, trained, rules, xp, levels, buffer, lockouts)
-			: WarningSnapshot.NONE;
+		StyleGuard.Decision decision = StyleGuard.decide(
+			config.enabled(), config.warnAttackStyle(), config.hideCappedStyles(),
+			styles, comMode, defCast, rules, xp, levels, buffer, lockouts);
+		List<BuildRule> now = decision.assessment.atLimitRules();
+		xpUnknown = decision.assessment.anyXpUnknown();
+		warningSnapshot = decision.snapshot;
 
-		updateHiddenWidgets(
-			weaponType,
-			StyleGuard.widgetIdsToHide(config.enabled(), config.hideCappedStyles(), styles, rules, xp, buffer));
+		updateHiddenWidgets(weaponType, decision.hide);
 
-		boolean newlyAtRisk = false;
-		for (BuildRule rule : now)
-		{
-			if (!containsSkill(atRisk, rule.skillName()))
-			{
-				newlyAtRisk = true;
-			}
-		}
+		StyleGuard.Alert alert = StyleGuard.alertFor(atRisk, now, style);
 		atRisk = now;
 		riskReason = now.isEmpty() ? "" : style + " attack style";
+		refreshRuleLines();
 
-		// Only on the transition into risk, so re-reading the same style on a
-		// stat change does not repeat the warning every level-up.
-		if (newlyAtRisk && config.enabled() && config.warnAttackStyle())
+		// Only on the transition into risk (a style switch, or the first XP drop
+		// past the safe limit), so re-reading the same style on a stat change does
+		// not repeat the warning every level-up.
+		if (alert != null && config.enabled() && config.warnAttackStyle())
 		{
-			List<String> parts = new ArrayList<>();
-			for (BuildRule rule : now)
-			{
-				parts.add(rule.skillName() + " (" + rule.describe() + ")");
-			}
 			chatMessageManager.queue(QueuedMessage.builder()
 				.type(ChatMessageType.GAMEMESSAGE)
-				.runeLiteFormattedMessage("<col=ff0000>Build Guard: " + style + " trains "
-					+ String.join(", ", parts) + ". Change attack style before attacking.</col>")
+				.runeLiteFormattedMessage(alert.chat())
 				.build());
+			if (config.notifyOnRisk())
+			{
+				notifier.notify(alert.notification());
+			}
 		}
 		dirty = true;
 	}
@@ -684,7 +869,10 @@ public class BuildGuardPlugin extends Plugin
 		{
 			return;
 		}
-		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(partyService.isInParty(), roster);
+		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(
+			partyService.isInParty(), roster, ruleLines,
+			syncing() ? "from Quest Route" : "", config.partyShareBuild(), importStatus,
+			ruleReadBack, ruleProblems);
 		SwingUtilities.invokeLater(() -> p.render(view));
 	}
 
@@ -748,18 +936,6 @@ public class BuildGuardPlugin extends Plugin
 			.type(ChatMessageType.GAMEMESSAGE)
 			.runeLiteFormattedMessage(GimMoved.MESSAGE)
 			.build());
-	}
-
-	private static boolean containsSkill(List<BuildRule> list, String skill)
-	{
-		for (BuildRule rule : list)
-		{
-			if (rule.skillName().equalsIgnoreCase(skill))
-			{
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/** The bundled icon.png (48x48) scaled to the 16x16 the sidebar draws. */

@@ -253,6 +253,119 @@ public class StyleGuardTest
 		assertTrue(attHidden.contains(InterfaceID.CombatInterface._2));
 	}
 
+	/** The Board's in-game case, 12/10: Attack 449,706 with "65 buffer 47,000" gave no warning. */
+	@Test
+	public void boardCaseBuffer47000AtAttack449706IsAtLimit()
+	{
+		List<BuildRule> rules = RuleText.parse("Attack: 65 buffer 47,000");
+		Set<Skill> attack = EnumSet.of(Skill.ATTACK);
+		assertEquals(449_254L, StyleGuard.safeLimit(65, 47_000));
+
+		StyleGuard.Assessment a = StyleGuard.assess(attack, rules, xpOf(Skill.ATTACK, 449_706), StyleGuard.DEFAULT_XP_BUFFER);
+		assertEquals(StyleGuard.Severity.AT_LIMIT, a.severity());
+		assertEquals(1, a.atLimitRules().size());
+		// One XP under the safe limit is still NEAR, never silent.
+		assertEquals(StyleGuard.Severity.NEAR,
+			StyleGuard.assess(attack, rules, xpOf(Skill.ATTACK, 449_253), StyleGuard.DEFAULT_XP_BUFFER).severity());
+		// And the snapshot the banner and red overlay line draw is active and red.
+		WarningSnapshot snap = StyleGuard.buildSnapshot("Accurate", attack, rules,
+			xpOf(Skill.ATTACK, 449_706), Collections.emptyMap(), StyleGuard.DEFAULT_XP_BUFFER, Collections.emptyMap());
+		assertTrue(snap.active());
+		assertEquals(StyleGuard.Severity.AT_LIMIT, snap.severity());
+	}
+
+	@Test
+	public void firstXpDropPastTheSafeLimitAlertsOnceThenStaysQuiet()
+	{
+		List<BuildRule> rules = RuleText.parse("Attack: 65 buffer 47,000");
+		Set<Skill> attack = EnumSet.of(Skill.ATTACK);
+		List<BuildRule> before = StyleGuard.assess(
+			attack, rules, xpOf(Skill.ATTACK, 449_253), 2_000).atLimitRules();
+		List<BuildRule> pastLimit = StyleGuard.assess(
+			attack, rules, xpOf(Skill.ATTACK, 449_254), 2_000).atLimitRules();
+		List<BuildRule> nextDrop = StyleGuard.assess(
+			attack, rules, xpOf(Skill.ATTACK, 449_400), 2_000).atLimitRules();
+
+		assertNull("still under the limit: no alert", StyleGuard.alertFor(Collections.emptyList(), before, "Accurate"));
+		StyleGuard.Alert alert = StyleGuard.alertFor(before, pastLimit, "Accurate");
+		assertNotNull("first XP drop past the limit alerts", alert);
+		assertTrue(alert.chat().contains("Accurate"));
+		assertTrue(alert.chat().contains("Attack"));
+		assertTrue(alert.chat().contains("ff0000"));
+		assertTrue(alert.notification().contains("Attack"));
+		assertFalse(alert.notification().contains("<col"));
+		assertNull("the next drop is the same risk: no repeat", StyleGuard.alertFor(pastLimit, nextDrop, "Accurate"));
+	}
+
+	@Test
+	public void switchingToARiskyStyleAlertsAndSwitchingAwayThenBackAlertsAgain()
+	{
+		List<BuildRule> rules = RuleText.parse("Attack: 65 buffer 47,000");
+		SkillXp xp = xpOf(Skill.ATTACK, 449_706);
+		List<BuildRule> onStrength = StyleGuard.assess(EnumSet.of(Skill.STRENGTH), rules, xp, 2_000).atLimitRules();
+		List<BuildRule> onAttack = StyleGuard.assess(EnumSet.of(Skill.ATTACK), rules, xp, 2_000).atLimitRules();
+		assertTrue(onStrength.isEmpty());
+		assertNotNull(StyleGuard.alertFor(onStrength, onAttack, "Accurate"));
+		assertNull(StyleGuard.alertFor(onAttack, onAttack, "Accurate"));
+		assertNotNull(StyleGuard.alertFor(onStrength, onAttack, "Accurate"));
+		assertNull(StyleGuard.alertFor(onAttack, onStrength, "Aggressive"));
+	}
+
+	@Test
+	public void questsOnlyIsNotBlockingForQuestsButFlagsCombatStyles()
+	{
+		List<BuildRule> rules = RuleText.parse("Defence: quests only");
+		assertFalse("quest verdicts must still allow quest XP", rules.get(0).blocking());
+		assertTrue(rules.get(0).styleBlocking());
+
+		SkillXp xp = xpOf(Skill.DEFENCE, 0);
+		for (String style : new String[]{"DEFENSIVE", "CONTROLLED", "LONGRANGE", "DEFENSIVE CASTING"})
+		{
+			StyleGuard.Assessment a = StyleGuard.assess(AttackStyleXp.skillsFor(style), rules, xp, 2_000);
+			assertEquals(style, StyleGuard.Severity.AT_LIMIT, a.severity());
+			assertEquals(style, 1, a.atLimitRules().size());
+		}
+		for (String style : new String[]{"ACCURATE", "AGGRESSIVE", "RANGING", "CASTING"})
+		{
+			assertEquals(style, StyleGuard.Severity.NONE,
+				StyleGuard.assess(AttackStyleXp.skillsFor(style), rules, xp, 2_000).severity());
+		}
+
+		WarningSnapshot snap = StyleGuard.buildSnapshot("Defensive", EnumSet.of(Skill.DEFENCE), rules, xp,
+			Collections.emptyMap(), 2_000, Collections.emptyMap());
+		assertEquals(StyleGuard.Severity.AT_LIMIT, snap.severity());
+		assertTrue(snap.bannerHeadline().contains("DEFENCE"));
+		assertTrue(snap.bannerHeadline().contains("QUESTS ONLY"));
+		assertTrue(snap.bannerDetail().contains("quests only"));
+		assertTrue(snap.overlayRight().contains("QUESTS ONLY"));
+	}
+
+	@Test
+	public void questsOnlyStylesAreHiddenOnlyWhenTheHideOptionIsOn()
+	{
+		List<BuildRule> rules = RuleText.parse("Defence: quests only");
+		SkillXp xp = xpOf(Skill.DEFENCE, 0);
+		// Scimitar slots: 0 Accurate, 1 Aggressive, 2 Controlled, 3 Defensive.
+		Set<Integer> hidden = StyleGuard.widgetIdsToHide(true, true, SCIMITAR, rules, xp, 2_000);
+		assertEquals(2, hidden.size());
+		assertTrue(hidden.contains(InterfaceID.CombatInterface._2));
+		assertTrue(hidden.contains(InterfaceID.CombatInterface._3));
+		assertTrue(StyleGuard.widgetIdsToHide(true, false, SCIMITAR, rules, xp, 2_000).isEmpty());
+		assertTrue(StyleGuard.widgetIdsToHide(false, true, SCIMITAR, rules, xp, 2_000).isEmpty());
+	}
+
+	@Test
+	public void questsOnlySurvivesTheStoredFormAndRiskList()
+	{
+		List<BuildRule> rules = RuleText.parse("Defence: quests only");
+		com.google.gson.Gson gson = new com.google.gson.Gson();
+		List<BuildRule> back = BuildRuleCodec.decode(gson, BuildRuleCodec.encode(gson, rules));
+		assertEquals(1, back.size());
+		assertEquals(BuildRule.QUESTS_ONLY, back.get(0).type());
+		assertEquals(1, AttackStyleXp.rulesAtRisk(EnumSet.of(Skill.DEFENCE), rules, Collections.emptyMap()).size());
+		assertTrue(AttackStyleXp.rulesAtRisk(EnumSet.of(Skill.ATTACK), rules, Collections.emptyMap()).isEmpty());
+	}
+
 	private static BuildGuardConfig fakeConfig(boolean enabled, boolean warn, int xpBuffer, boolean hide)
 	{
 		return new BuildGuardConfig()
