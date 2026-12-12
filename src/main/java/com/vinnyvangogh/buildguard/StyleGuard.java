@@ -433,7 +433,7 @@ final class StyleGuard
 		return "BUILD GUARD: " + skillUpper + " NEAR CAP " + primary.rule().value();
 	}
 
-	private static String buildDetail(String styleName, List<Finding> findings)
+	static String buildDetail(String styleName, List<Finding> findings)
 	{
 		List<String> parts = new ArrayList<>();
 		for (Finding f : findings)

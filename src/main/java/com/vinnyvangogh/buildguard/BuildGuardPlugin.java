@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -176,10 +175,9 @@ public class BuildGuardPlugin extends Plugin
 	private final Set<Integer> hiddenStyleWidgets = new HashSet<>();
 	private int hiddenForWeaponType = -1;
 
-	private static final int MAX_RECENT_WARNINGS = 5;
-
 	/** Newest first; the side panel's "Recent warnings". Written on the client thread, copied for Swing. */
-	private final ConcurrentLinkedDeque<String> recentWarnings = new ConcurrentLinkedDeque<>();
+	private final WarningLog recentWarnings = new WarningLog();
+	private volatile PanelStatus panelStatus = PanelStatus.SAFE;
 
 	private volatile String lastSent;
 	private volatile boolean dirty;
@@ -248,6 +246,7 @@ public class BuildGuardPlugin extends Plugin
 		warningSnapshot = WarningSnapshot.NONE;
 		lastSent = null;
 		recentWarnings.clear();
+		panelStatus = PanelStatus.SAFE;
 		panel = null;
 		navButton = null;
 		clientThread.invokeLater(this::restoreAllHiddenWidgets);
@@ -582,23 +581,26 @@ public class BuildGuardPlugin extends Plugin
 		{
 			Skill skill = rule.skill();
 			int real = skill == null || !loggedIn ? 0 : client.getRealSkillLevel(skill);
-			String level = real > 0 ? String.valueOf(real) : "?";
-			switch (rule.type())
-			{
-				case BuildRule.NO_XP:
-					out.add(rule.skillName() + " " + level + " (no XP at all)");
-					break;
-				case BuildRule.HARD_CAP:
-				case BuildRule.GOAL:
-					out.add(rule.skillName() + " " + level + "/" + rule.value()
-						+ (BuildRule.GOAL.equals(rule.type()) ? " (goal)" : ""));
-					break;
-				default:
-					out.add(rule.skillName() + " " + level + " (" + rule.describe() + ")");
-					break;
-			}
+			out.add(ruleLine(rule, real > 0 ? String.valueOf(real) : "?"));
 		}
 		return out;
+	}
+
+	/** One rules-list line; a per-rule buffer override is shown so it is visible which buffer applies. */
+	static String ruleLine(BuildRule rule, String level)
+	{
+		switch (rule.type())
+		{
+			case BuildRule.NO_XP:
+				return rule.skillName() + " " + level + " (no XP at all)";
+			case BuildRule.HARD_CAP:
+				return rule.skillName() + " " + level + "/" + rule.value()
+					+ (rule.hasBuffer() ? " (buffer " + XpTable.format(rule.buffer()) + " xp)" : "");
+			case BuildRule.GOAL:
+				return rule.skillName() + " " + level + "/" + rule.value() + " (goal)";
+			default:
+				return rule.skillName() + " " + level + " (" + rule.describe() + ")";
+		}
 	}
 
 	private void updateNavButton()
@@ -635,6 +637,7 @@ public class BuildGuardPlugin extends Plugin
 		if (client.getGameState() != GameState.LOGGED_IN)
 		{
 			warningSnapshot = WarningSnapshot.NONE;
+			panelStatus = PanelStatus.SAFE;
 			return;
 		}
 		int weaponType = client.getVarbitValue(VarbitID.COMBAT_WEAPON_CATEGORY);
@@ -665,6 +668,18 @@ public class BuildGuardPlugin extends Plugin
 		StyleGuard.Alert alert = StyleGuard.alertFor(atRisk, now, style);
 		atRisk = now;
 		riskReason = now.isEmpty() ? "" : style + " attack style";
+		// The panel reads the same buffer-aware assessment as the banner, so near
+		// cap shows amber with the XP left, and at the limit shows red.
+		panelStatus = PanelStatus.of(style, decision.assessment);
+		if (config.enabled() && config.warnAttackStyle())
+		{
+			// Logs near-cap and at-limit once per skill and state, not on every XP drop.
+			recentWarnings.observe(style, decision.assessment);
+		}
+		else
+		{
+			recentWarnings.clear();
+		}
 		refreshRuleLines();
 
 		// Only on the transition into risk (a style switch, or the first XP drop
@@ -676,11 +691,6 @@ public class BuildGuardPlugin extends Plugin
 				.type(ChatMessageType.GAMEMESSAGE)
 				.runeLiteFormattedMessage(alert.chat())
 				.build());
-			recentWarnings.addFirst(alert.notification());
-			while (recentWarnings.size() > MAX_RECENT_WARNINGS)
-			{
-				recentWarnings.pollLast();
-			}
 			if (config.notifyOnRisk())
 			{
 				notifier.notify(alert.notification());
@@ -883,27 +893,11 @@ public class BuildGuardPlugin extends Plugin
 			return;
 		}
 		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(
-			styleStatusText(atRisk, riskReason), new ArrayList<>(recentWarnings),
+			panelStatus, recentWarnings.snapshot(),
 			partyService.isInParty(), roster, ruleLines,
 			syncing() ? "from Quest Route" : "", config.partyShareBuild(), importStatus,
 			ruleReadBack, ruleProblems);
 		SwingUtilities.invokeLater(() -> p.render(view));
-	}
-
-	/** The panel's one-line verdict on the current attack style. */
-	static String styleStatusText(List<BuildRule> atRisk, String reason)
-	{
-		if (atRisk.isEmpty())
-		{
-			return "Safe: this style trains nothing your rules restrict.";
-		}
-		List<String> skills = new ArrayList<>();
-		for (BuildRule rule : atRisk)
-		{
-			skills.add(rule.skillName());
-		}
-		return "Breaks a rule: " + (reason.isEmpty() ? "current style" : reason)
-			+ " trains " + String.join(", ", skills) + ".";
 	}
 
 	/**

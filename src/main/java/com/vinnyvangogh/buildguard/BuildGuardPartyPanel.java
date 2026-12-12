@@ -1,12 +1,17 @@
 package com.vinnyvangogh.buildguard;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Insets;
 import java.util.List;
 import java.util.Map;
 import javax.swing.BoxLayout;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.border.EmptyBorder;
+import javax.swing.plaf.basic.BasicHTML;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
@@ -21,8 +26,8 @@ class BuildGuardPartyPanel extends PluginPanel
 	/** What the panel draws. */
 	static final class View
 	{
-		/** One-line verdict on the current attack style. */
-		final String styleStatus;
+		/** Verdict on the current attack style: text and how worried to look. */
+		final PanelStatus styleStatus;
 		final List<String> warnings;
 		final boolean inParty;
 		final PartyRoster party;
@@ -38,11 +43,11 @@ class BuildGuardPartyPanel extends PluginPanel
 		/** Pieces of the Build rules box that were not understood and so are not in force. */
 		final List<String> problems;
 
-		View(String styleStatus, List<String> warnings, boolean inParty, PartyRoster party,
+		View(PanelStatus styleStatus, List<String> warnings, boolean inParty, PartyRoster party,
 			List<String> ruleLines, String ruleSource, boolean sharing,
 			String importStatus, List<String> readBack, List<String> problems)
 		{
-			this.styleStatus = styleStatus;
+			this.styleStatus = styleStatus == null ? PanelStatus.SAFE : styleStatus;
 			this.warnings = warnings;
 			this.readBack = readBack;
 			this.problems = problems;
@@ -55,12 +60,20 @@ class BuildGuardPartyPanel extends PluginPanel
 		}
 	}
 
+	/** Space this panel leaves on each side. */
+	private static final int PADDING = 8;
+
+	/** What a line of text may use: the sidebar's width less this panel's own padding. */
+	static final int CONTENT_WIDTH = PluginPanel.PANEL_WIDTH - 2 * PADDING;
+
+	private static final Color AMBER = new Color(255, 176, 0);
+
 	private final JPanel body = new JPanel();
 
 	BuildGuardPartyPanel()
 	{
 		setLayout(new BorderLayout());
-		setBorder(new EmptyBorder(8, 8, 8, 8));
+		setBorder(new EmptyBorder(PADDING, PADDING, PADDING, PADDING));
 
 		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 		body.setBackground(ColorScheme.DARK_GRAY_COLOR);
@@ -82,7 +95,7 @@ class BuildGuardPartyPanel extends PluginPanel
 		}
 
 		heading("Attack style");
-		line(v.styleStatus);
+		line(v.styleStatus.text(), statusColor(v.styleStatus.severity()));
 
 		if (!v.warnings.isEmpty())
 		{
@@ -169,10 +182,23 @@ class BuildGuardPartyPanel extends PluginPanel
 		}
 	}
 
+	private static Color statusColor(StyleGuard.Severity severity)
+	{
+		switch (severity)
+		{
+			case AT_LIMIT:
+				return ColorScheme.PROGRESS_ERROR_COLOR;
+			case NEAR:
+				return AMBER;
+			default:
+				return ColorScheme.PROGRESS_COMPLETE_COLOR;
+		}
+	}
+
 	private void heading(String text)
 	{
-		JLabel label = new JLabel(text);
-		label.setFont(FontManager.getRunescapeBoldFont());
+		JLabel label = wrapped(text);
+		label.setFont(font(true));
 		label.setForeground(ColorScheme.BRAND_ORANGE);
 		label.setBorder(new EmptyBorder(8, 0, 2, 0));
 		body.add(label);
@@ -180,16 +206,124 @@ class BuildGuardPartyPanel extends PluginPanel
 
 	private void line(String text)
 	{
-		// The html wrapper makes long lines wrap at the panel width. Text from
-		// peers is escaped first: a display name or item name is data, not markup.
-		JLabel label = new JLabel("<html><body style='width:180px'>" + escape(text) + "</body></html>");
-		label.setFont(FontManager.getRunescapeSmallFont());
+		line(text, null);
+	}
+
+	private void line(String text, Color color)
+	{
+		JLabel label = wrapped(text);
+		label.setFont(font(false));
+		if (color != null)
+		{
+			label.setForeground(color);
+		}
 		label.setBorder(new EmptyBorder(1, 0, 1, 0));
 		body.add(label);
 	}
 
-	private static String escape(String s)
+	/**
+	 * The html wrapper makes long text wrap at the width the panel really has
+	 * ({@link #CONTENT_WIDTH}), so nothing is wider than the sidebar. Text from
+	 * peers is escaped first: a display name or item name is data, not markup.
+	 */
+	private static JLabel wrapped(String text)
 	{
-		return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		return new WrappedLabel("<html>" + escape(text) + "</html>");
+	}
+
+	/**
+	 * An html label that is always {@link #CONTENT_WIDTH} wide and as tall as its
+	 * text needs at that width. A CSS width on the body does not bound a JLabel's
+	 * preferred width, so the size is worked out from the html view itself.
+	 */
+	private static final class WrappedLabel extends JLabel
+	{
+		WrappedLabel(String html)
+		{
+			super(html);
+		}
+
+		@Override
+		public Dimension getPreferredSize()
+		{
+			Insets in = getInsets();
+			javax.swing.text.View view = (javax.swing.text.View) getClientProperty(BasicHTML.propertyKey);
+			if (view == null)
+			{
+				Dimension natural = super.getPreferredSize();
+				return new Dimension(Math.min(natural.width, CONTENT_WIDTH), natural.height);
+			}
+			view.setSize(CONTENT_WIDTH - in.left - in.right, 0);
+			int height = (int) Math.ceil(view.getPreferredSpan(javax.swing.text.View.Y_AXIS));
+			return new Dimension(CONTENT_WIDTH, height + in.top + in.bottom);
+		}
+
+		@Override
+		public Dimension getMinimumSize()
+		{
+			return getPreferredSize();
+		}
+
+		@Override
+		public Dimension getMaximumSize()
+		{
+			return getPreferredSize();
+		}
+	}
+
+	/** RuneLite's fonts, or the platform default where they cannot be loaded (headless test JVMs). */
+	private static Font font(boolean bold)
+	{
+		try
+		{
+			return bold ? FontManager.getRunescapeBoldFont() : FontManager.getRunescapeSmallFont();
+		}
+		catch (ExceptionInInitializerError | NoClassDefFoundError e)
+		{
+			return new Font(Font.DIALOG, bold ? Font.BOLD : Font.PLAIN, 12);
+		}
+	}
+
+	/** Longest run without a space before a line break is forced. */
+	private static final int MAX_UNBROKEN = 20;
+
+	/**
+	 * Escapes text for the html label. Swing's html cannot split a word, so one
+	 * long unbroken name (a display name, an item) would push the panel wider than
+	 * the sidebar; a break is forced inside long runs so they wrap instead.
+	 */
+	static String escape(String s)
+	{
+		StringBuilder out = new StringBuilder(s.length() + 16);
+		int run = 0;
+		for (int i = 0; i < s.length(); i++)
+		{
+			char c = s.charAt(i);
+			if (Character.isWhitespace(c))
+			{
+				run = 0;
+			}
+			else if (++run > MAX_UNBROKEN)
+			{
+				out.append("<br>");
+				run = 1;
+			}
+			switch (c)
+			{
+				case '&':
+					out.append("&amp;");
+					break;
+				case '<':
+					out.append("&lt;");
+					break;
+				case '>':
+					out.append("&gt;");
+					break;
+				default:
+					out.append(c);
+					break;
+			}
+		}
+		return out.toString();
 	}
 }
