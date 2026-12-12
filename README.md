@@ -16,7 +16,7 @@ Warns with an on-screen banner, compact overlay and chat line when your selected
   - **At risk:** a line when a member's selected attack style threatens one of their caps;
   - **Who has what:** worn and inventory item names shared by members (never bank items).
 - **Update notes in chat** (*Show update notes in chat*, *Show what's new*): posts a short local summary once after an update, with a toggle to print it again on demand.
-- **Sidebar position** (`build-guard.sidebarPosition`, default `9`): sets where the Build Guard sidebar button sits among the other plugin buttons.
+- **Sidebar button order:** drag the Build Guard button in RuneLite's sidebar to put it where you want; RuneLite remembers the order.
 
 ## Limits and privacy
 

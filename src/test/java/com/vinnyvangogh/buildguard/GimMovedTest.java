@@ -88,8 +88,6 @@ public class GimMovedTest
 		// XP buffer and optional style hiding (RUNELITE-734).
 		expected.add("xpBuffer");
 		expected.add("hideCappedStyles");
-		// Configurable sidebar button order (RUNELITE-745).
-		expected.add(BuildGuardConfig.SIDEBAR_POSITION_KEY);
 		// Quest Route rule sync and import (RUNELITE-765).
 		expected.add(BuildGuardConfig.RULES_FROM_QUEST_ROUTE_KEY);
 		expected.add(BuildGuardConfig.IMPORT_FROM_QUEST_ROUTE_KEY);

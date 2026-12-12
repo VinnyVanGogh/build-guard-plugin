@@ -202,7 +202,7 @@ public class BuildGuardPlugin extends Plugin
 		gimNoticePending = !config.gimMovedNoticeShown()
 			&& GimMoved.hadGimOn(key -> configManager.getConfiguration(BuildGuardConfig.GROUP, key));
 		panel = new BuildGuardPartyPanel();
-		navButton = buildNavButton(panel, config.sidebarPosition());
+		navButton = buildNavButton(panel);
 		reloadRules();
 		updateNavButton();
 		// Ask Quest Route (if installed) to send its rules now; it also sends on its own startup and changes.
@@ -611,22 +611,20 @@ public class BuildGuardPlugin extends Plugin
 		}
 		// Remove first so a repeat call does not add the button twice.
 		clientToolbar.removeNavigation(navButton);
-		if (navButton.getPriority() != config.sidebarPosition())
-		{
-			// Priority is fixed at build time: make a new button for the new position.
-			navButton = buildNavButton(panel, config.sidebarPosition());
-		}
 		// Always shown: the panel lists this account's rules whether or not it is shared.
 		clientToolbar.addNavigation(navButton);
 		redraw();
 	}
 
-	static NavigationButton buildNavButton(BuildGuardPartyPanel panel, int priority)
+	/** Default slot only; the player reorders sidebar buttons by dragging them in RuneLite. */
+	static final int NAV_PRIORITY = 9;
+
+	static NavigationButton buildNavButton(BuildGuardPartyPanel panel)
 	{
 		return NavigationButton.builder()
 			.tooltip("Build Guard: party")
 			.icon(icon())
-			.priority(priority)
+			.priority(NAV_PRIORITY)
 			.panel(panel)
 			.build();
 	}

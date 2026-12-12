@@ -38,7 +38,6 @@ Settings live in **Configure Build Guard** under two sections (`build-guard` con
 | **Hide capped attack styles** | Off | Opt-in: hides combat style buttons that train a `no xp` skill or a hard-capped skill at or past its safe limit (same mechanism as RuneLite's built-in Attack Styles plugin). |
 | **Show update notes in chat** | On | Prints what changed in the chat console (local only) once on your first login after an update, or a one-line welcome when installed while already logged in. Turning this off still marks the version as seen so old notes do not replay later. |
 | **Show what's new** | Off | Tick while logged in to post the current version's update notes to the chat console immediately. Unticks itself right after posting. |
-| **Sidebar position** (`build-guard.sidebarPosition`) | `9` | Order of the Build Guard sidebar button, from -99 to 99. Lower numbers sit nearer the top. The button only shows while *Share build with party* is on. |
 
 ### Build rules syntax
 
