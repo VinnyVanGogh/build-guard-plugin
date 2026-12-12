@@ -31,7 +31,7 @@ the Board can do it.
 | Screenshots in README/SETUP | **BOARD** | `docs/images/` is empty (`.gitkeep`). Retake with placeholder names only (`GIM1`, `GIM2`): the party panel with at least two members, and the config panel. |
 | Repo is public | **BOARD** | Confirm `https://github.com/VinnyVanGogh/build-guard-plugin` is public before submitting. |
 | Slug not taken on the Hub | **BOARD** | Check the Hub index for `build-guard` (command in the runelite-hub-submit skill, section 5). |
-| Agent scaffolding kept out of the published repo | **BOARD** | `AGENTS.md`, `BRIEF.md` and `.claude/PLANNING.md` are tracked. `CLAUDE.md` is ignored. The Hub only reads the plugin source, but a reviewer may question the agent files. Decide whether to untrack them; not done here to avoid churn. |
+| Agent scaffolding kept out of the published repo | done | `AGENTS.md` and `.claude/` are untracked and ignored (Board, 2026-12-11). `BRIEF.md` is still tracked. `quests.json` and `lamps.json` moved from `src/main/resources` to `src/test/resources`: nothing loads them at runtime, only tests do, so they no longer ship in the jar. |
 | Dead stub classes | note | `QuestStartWarning`, `QuestVerdictEngine`, `LampAdvice`, `BuildRules` throw `UnsupportedOperationException` and are not called from the plugin. Harmless, left alone under the freeze. |
 
 ## In-game tests the Board must run before submitting

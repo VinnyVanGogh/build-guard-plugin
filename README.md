@@ -26,7 +26,7 @@ Group Ironman banks, storage logs, group stats and `::find` live in the separate
 
 ## Quick start
 
-Build Guard is **not on the RuneLite Plugin Hub yet**, so for now you run it from source:
+Until Build Guard is listed on the RuneLite Plugin Hub, you can run it from source:
 
 1. Install a JDK 11–21, clone this repository and run `./gradlew run` in it. That starts a RuneLite developer client with Build Guard loaded (Jagex Accounts need the **Jagex account** sign-in button; see [SETUP.md](SETUP.md#building-and-tests)). On Windows without a JDK, double-click `tools\windows\Run-BuildGuard.cmd` instead.
 2. In that client, open **Configure Build Guard** and enter your rules in **Build rules** (for example `Defence: 1, Prayer: none`).
