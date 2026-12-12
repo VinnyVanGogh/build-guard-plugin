@@ -8,6 +8,19 @@ import static org.junit.Assert.assertEquals;
 public class SidebarPositionTest
 {
 	@Test
+	public void configDeclaresNoSidebarPositionKey()
+	{
+		for (java.lang.reflect.Method m : BuildGuardConfig.class.getDeclaredMethods())
+		{
+			net.runelite.client.config.ConfigItem item = m.getAnnotation(net.runelite.client.config.ConfigItem.class);
+			if (item != null)
+			{
+				org.junit.Assert.assertNotEquals("sidebarPosition", item.keyName());
+			}
+		}
+	}
+
+	@Test
 	public void buttonUsesFixedDefaultPriority()
 	{
 		NavigationButton button = BuildGuardPlugin.buildNavButton(null);
