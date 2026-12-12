@@ -175,6 +175,10 @@ public class BuildGuardPlugin extends Plugin
 	private final Set<Integer> hiddenStyleWidgets = new HashSet<>();
 	private int hiddenForWeaponType = -1;
 
+	/** Newest first; the side panel's "Recent warnings". Written on the client thread, copied for Swing. */
+	private final WarningLog recentWarnings = new WarningLog();
+	private volatile PanelStatus panelStatus = PanelStatus.SAFE;
+
 	private volatile String lastSent;
 	private volatile boolean dirty;
 	private int ticksSinceSend = SEND_INTERVAL_TICKS;
@@ -241,6 +245,8 @@ public class BuildGuardPlugin extends Plugin
 		gear = Collections.emptyList();
 		warningSnapshot = WarningSnapshot.NONE;
 		lastSent = null;
+		recentWarnings.clear();
+		panelStatus = PanelStatus.SAFE;
 		panel = null;
 		navButton = null;
 		clientThread.invokeLater(this::restoreAllHiddenWidgets);
@@ -575,23 +581,26 @@ public class BuildGuardPlugin extends Plugin
 		{
 			Skill skill = rule.skill();
 			int real = skill == null || !loggedIn ? 0 : client.getRealSkillLevel(skill);
-			String level = real > 0 ? String.valueOf(real) : "?";
-			switch (rule.type())
-			{
-				case BuildRule.NO_XP:
-					out.add(rule.skillName() + " " + level + " (no XP at all)");
-					break;
-				case BuildRule.HARD_CAP:
-				case BuildRule.GOAL:
-					out.add(rule.skillName() + " " + level + "/" + rule.value()
-						+ (BuildRule.GOAL.equals(rule.type()) ? " (goal)" : ""));
-					break;
-				default:
-					out.add(rule.skillName() + " " + level + " (" + rule.describe() + ")");
-					break;
-			}
+			out.add(ruleLine(rule, real > 0 ? String.valueOf(real) : "?"));
 		}
 		return out;
+	}
+
+	/** One rules-list line; a per-rule buffer override is shown so it is visible which buffer applies. */
+	static String ruleLine(BuildRule rule, String level)
+	{
+		switch (rule.type())
+		{
+			case BuildRule.NO_XP:
+				return rule.skillName() + " " + level + " (no XP at all)";
+			case BuildRule.HARD_CAP:
+				return rule.skillName() + " " + level + "/" + rule.value()
+					+ (rule.hasBuffer() ? " (buffer " + XpTable.format(rule.buffer()) + " xp)" : "");
+			case BuildRule.GOAL:
+				return rule.skillName() + " " + level + "/" + rule.value() + " (goal)";
+			default:
+				return rule.skillName() + " " + level + " (" + rule.describe() + ")";
+		}
 	}
 
 	private void updateNavButton()
@@ -600,10 +609,11 @@ public class BuildGuardPlugin extends Plugin
 		{
 			roster.clear();
 		}
-		if (navButton != null && navButton.getPriority() != config.sidebarPosition())
+		// Remove first so a repeat call does not add the button twice.
+		clientToolbar.removeNavigation(navButton);
+		if (navButton.getPriority() != config.sidebarPosition())
 		{
-			// Priority is fixed at build time: drop the old button and make a new one.
-			clientToolbar.removeNavigation(navButton);
+			// Priority is fixed at build time: make a new button for the new position.
 			navButton = buildNavButton(panel, config.sidebarPosition());
 		}
 		// Always shown: the panel lists this account's rules whether or not it is shared.
@@ -627,6 +637,7 @@ public class BuildGuardPlugin extends Plugin
 		if (client.getGameState() != GameState.LOGGED_IN)
 		{
 			warningSnapshot = WarningSnapshot.NONE;
+			panelStatus = PanelStatus.SAFE;
 			return;
 		}
 		int weaponType = client.getVarbitValue(VarbitID.COMBAT_WEAPON_CATEGORY);
@@ -657,6 +668,18 @@ public class BuildGuardPlugin extends Plugin
 		StyleGuard.Alert alert = StyleGuard.alertFor(atRisk, now, style);
 		atRisk = now;
 		riskReason = now.isEmpty() ? "" : style + " attack style";
+		// The panel reads the same buffer-aware assessment as the banner, so near
+		// cap shows amber with the XP left, and at the limit shows red.
+		panelStatus = PanelStatus.of(style, decision.assessment);
+		if (config.enabled() && config.warnAttackStyle())
+		{
+			// Logs near-cap and at-limit once per skill and state, not on every XP drop.
+			recentWarnings.observe(style, decision.assessment);
+		}
+		else
+		{
+			recentWarnings.clear();
+		}
 		refreshRuleLines();
 
 		// Only on the transition into risk (a style switch, or the first XP drop
@@ -870,6 +893,7 @@ public class BuildGuardPlugin extends Plugin
 			return;
 		}
 		BuildGuardPartyPanel.View view = new BuildGuardPartyPanel.View(
+			panelStatus, recentWarnings.snapshot(),
 			partyService.isInParty(), roster, ruleLines,
 			syncing() ? "from Quest Route" : "", config.partyShareBuild(), importStatus,
 			ruleReadBack, ruleProblems);
