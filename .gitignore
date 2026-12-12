@@ -10,8 +10,6 @@ nbproject/
 
 # Agent instructions, not part of the plugin.
 CLAUDE.md
-AGENTS.md
-.claude/
 
 # Plugin Hub watcher state. Local to this machine.
 .hubwatch.state.json
