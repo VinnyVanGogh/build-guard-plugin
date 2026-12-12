@@ -32,6 +32,15 @@ class BuildRule
 	static final String SOFT_CAP = "SOFT_CAP";
 	static final String GOAL = "GOAL";
 
+	/**
+	 * The skill may only move through quest rewards: combat XP in it breaks the
+	 * build, quest XP is the plan. Not part of the generated vectors, so it is
+	 * never {@link #blocking()} -- a quest that rewards XP in this skill is
+	 * still fine for the quest verdicts. Only the attack-style warning treats it
+	 * as a limit, through {@link #styleBlocking()}.
+	 */
+	static final String QUESTS_ONLY = "QUESTS_ONLY";
+
 	@SerializedName("skill")
 	private String skill;
 
@@ -58,6 +67,10 @@ class BuildRule
 	@SerializedName("note")
 	private String note;
 
+	/** Optional per-rule XP buffer override for HARD_CAP rules; null means use the global XP buffer. */
+	@SerializedName("buffer")
+	private Integer buffer;
+
 	/**
 	 * A rule the player wrote themselves — in Build Guard, the only kind there
 	 * is.
@@ -70,11 +83,18 @@ class BuildRule
 	 */
 	static BuildRule local(String skill, String type, int value, String note)
 	{
+		return local(skill, type, value, note, null);
+	}
+
+	static BuildRule local(String skill, String type, int value, String note, Integer buffer)
+	{
 		BuildRule rule = new BuildRule();
 		rule.skill = skill;
 		rule.type = type;
 		rule.value = value;
 		rule.note = note;
+		// Only HARD_CAP uses an XP buffer; NO_XP ignores it.
+		rule.buffer = HARD_CAP.equals(type) && buffer != null && buffer >= 0 ? buffer : null;
 		// blocking() derives this from the type regardless; it is set here
 		// for anything that serialises the rule back out.
 		rule.blocking = NO_XP.equals(type) || HARD_CAP.equals(type);
@@ -102,6 +122,24 @@ class BuildRule
 		return value > 0;
 	}
 
+	/** Whether this HARD_CAP rule overrides the global XP buffer. */
+	boolean hasBuffer()
+	{
+		return HARD_CAP.equals(type()) && buffer != null && buffer >= 0;
+	}
+
+	/** Per-rule XP buffer override, or -1 when using the global default. */
+	int buffer()
+	{
+		return hasBuffer() ? buffer : -1;
+	}
+
+	/** Effective XP buffer for a HARD_CAP rule: the per-rule override, or the global default. */
+	int effectiveBuffer(int defaultBuffer)
+	{
+		return hasBuffer() ? buffer : Math.max(0, defaultBuffer);
+	}
+
 	/**
 	 * Whether crossing this rule ends the build.
 	 *
@@ -127,6 +165,16 @@ class BuildRule
 	boolean blocking()
 	{
 		return blocking || NO_XP.equals(type()) || HARD_CAP.equals(type());
+	}
+
+	/**
+	 * Whether training this skill in combat breaks the rule: everything that
+	 * {@link #blocking()} covers, plus QUESTS_ONLY. Used by the attack-style
+	 * warning and hiding only, never by the quest verdicts.
+	 */
+	boolean styleBlocking()
+	{
+		return blocking() || QUESTS_ONLY.equals(type());
 	}
 
 	String note()
@@ -163,11 +211,19 @@ class BuildRule
 			case NO_XP:
 				return "no xp at all";
 			case HARD_CAP:
-				return hasValue() ? "capped at " + value : "capped";
+				if (!hasValue())
+				{
+					return "capped";
+				}
+				return hasBuffer()
+					? "capped at " + value + " (buffer " + XpTable.format(buffer) + " xp)"
+					: "capped at " + value;
 			case SOFT_CAP:
 				return "warns, never blocks";
 			case GOAL:
 				return hasValue() ? "goal " + value : "goal";
+			case QUESTS_ONLY:
+				return "quests only";
 			default:
 				// A type this build does not know. Shown rather than hidden: a
 				// rule silently missing from this list is worse than one
@@ -205,6 +261,8 @@ class BuildRule
 				return 2;
 			case GOAL:
 				return 3;
+			case QUESTS_ONLY:
+				return 1;
 			default:
 				return 4;
 		}

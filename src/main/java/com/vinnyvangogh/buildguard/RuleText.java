@@ -1,9 +1,12 @@
 package com.vinnyvangogh.buildguard;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.runelite.api.Skill;
 
 /**
@@ -37,7 +40,7 @@ final class RuleText
 			Parsed p = parseEntry(entry);
 			if (p.problem == null)
 			{
-				rules = BuildRuleCodec.set(rules, p.skill, p.type, p.value, "");
+				rules = BuildRuleCodec.set(rules, p.skill, p.type, p.value, "", p.buffer);
 			}
 		}
 		return rules;
@@ -65,7 +68,9 @@ final class RuleText
 			return Collections.emptyList();
 		}
 		List<String> out = new ArrayList<>();
-		for (String piece : text.split("[,\\n\\r]"))
+		// Rules end at a line break or a comma, but a comma straight before a
+		// digit is a thousands separator ("buffer 47,000"), not the end of a rule.
+		for (String piece : text.replace(' ', ' ').split("[\\n\\r]|,(?!\\d)"))
 		{
 			String t = piece.trim();
 			if (!t.isEmpty())
@@ -81,6 +86,7 @@ final class RuleText
 		String skill;
 		String type;
 		int value;
+		Integer buffer;
 		String problem;
 	}
 
@@ -113,6 +119,11 @@ final class RuleText
 		{
 			p.type = BuildRule.NO_XP;
 		}
+		else if (limit.equals("quests only") || limit.equals("quest only")
+			|| limit.equals("quests") || limit.equals("quest"))
+		{
+			p.type = BuildRule.QUESTS_ONLY;
+		}
 		else if (limit.equals("soft"))
 		{
 			p.type = BuildRule.SOFT_CAP;
@@ -125,26 +136,121 @@ final class RuleText
 		else
 		{
 			p.type = BuildRule.HARD_CAP;
-			p.value = level(limit.startsWith("cap") ? limit.substring(3).trim() : limit);
+			parseHardCap(limit, p);
 		}
 
-		if ((BuildRule.HARD_CAP.equals(p.type) || BuildRule.GOAL.equals(p.type)) && p.value < 1)
+		if (p.problem == null && (BuildRule.HARD_CAP.equals(p.type) || BuildRule.GOAL.equals(p.type)) && p.value < 1)
 		{
 			p.problem = "expected a level from 1 to 99, \"none\", \"soft\" or \"goal N\"";
 		}
 		return p;
 	}
 
+	/**
+	 * Parses a hard cap with an optional XP buffer override:
+	 * {@code 65}, {@code cap 65}, {@code 65 buffer 1500}, or {@code cap 65 buffer 1500}.
+	 */
+	private static void parseHardCap(String limit, Parsed p)
+	{
+		String[] tokens = limit.split("\\s+");
+		int idx = 0;
+		if (idx < tokens.length && "cap".equals(tokens[idx]))
+		{
+			idx++;
+		}
+		if (idx >= tokens.length)
+		{
+			p.value = -1;
+			return;
+		}
+		p.value = level(tokens[idx]);
+		idx++;
+		if (p.value < 1)
+		{
+			return;
+		}
+		if (idx == tokens.length)
+		{
+			return;
+		}
+		if (tokens.length - idx >= 2 && "buffer".equals(tokens[idx]))
+		{
+			// "47 000" arrives as two tokens, so the amount is the rest of the entry.
+			long parsedBuffer = amount(String.join(" ", Arrays.copyOfRange(tokens, idx + 1, tokens.length)));
+			if (parsedBuffer < 0)
+			{
+				p.problem = "expected an XP buffer after \"buffer\" such as 1500, 47,000, 47 000 or 47k";
+				return;
+			}
+			p.buffer = (int) parsedBuffer;
+			return;
+		}
+		p.problem = "expected optional \"buffer N\" after cap level";
+	}
+
+	private static final Pattern PLAIN = Pattern.compile("\\d{1,9}");
+	private static final Pattern GROUPED = Pattern.compile("\\d{1,3}(?:[, ]\\d{3}){1,3}");
+	private static final Pattern KILO = Pattern.compile("(\\d{1,6})(?:\\.(\\d{1,3}))?k");
+
+	/**
+	 * A non-negative whole number written as 47000, 47,000, 47 000 or 47k (also
+	 * 1.5k), or -1 for anything else. Groups must be exactly three digits: 47,00
+	 * is refused, not read as 47, because the wrong number is a wrong safe limit.
+	 */
+	static long amount(String s)
+	{
+		String t = s == null ? "" : s.trim().toLowerCase(Locale.ROOT);
+		if (PLAIN.matcher(t).matches())
+		{
+			return Long.parseLong(t);
+		}
+		if (GROUPED.matcher(t).matches())
+		{
+			return Long.parseLong(t.replace(",", "").replace(" ", ""));
+		}
+		Matcher m = KILO.matcher(t);
+		if (m.matches())
+		{
+			String frac = m.group(2) == null ? "" : m.group(2);
+			if (frac.length() > 3)
+			{
+				return -1;
+			}
+			StringBuilder digits = new StringBuilder(m.group(1)).append(frac);
+			for (int i = frac.length(); i < 3; i++)
+			{
+				digits.append('0');
+			}
+			return Long.parseLong(digits.toString());
+		}
+		return -1;
+	}
+
 	private static int level(String s)
 	{
-		try
+		long v = amount(s);
+		return v >= 1 && v <= 99 ? (int) v : -1;
+	}
+
+	/** The parsed rule read back as the panel shows it: "Attack 65, buffer 47,000". */
+	static String echo(BuildRule rule)
+	{
+		String skill = rule.skillName();
+		switch (rule.type())
 		{
-			int v = Integer.parseInt(s);
-			return v >= 1 && v <= 99 ? v : -1;
-		}
-		catch (NumberFormatException e)
-		{
-			return -1;
+			case BuildRule.NO_XP:
+				return skill + " no XP";
+			case BuildRule.HARD_CAP:
+				return skill + " " + rule.value()
+					+ (rule.hasBuffer() ? ", buffer " + String.format(Locale.US, "%,d", rule.buffer()) : "");
+			case BuildRule.GOAL:
+				return skill + " goal " + rule.value();
+			case BuildRule.SOFT_CAP:
+				return skill + " soft cap";
+			case BuildRule.QUESTS_ONLY:
+				return skill + " quests only";
+			default:
+				return skill + " " + rule.describe();
 		}
 	}
 }

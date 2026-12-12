@@ -21,20 +21,37 @@ class BuildGuardPartyPanel extends PluginPanel
 	/** What the panel draws. */
 	static final class View
 	{
-		final List<String> rules;
+		/** One-line verdict on the current attack style. */
 		final String styleStatus;
 		final List<String> warnings;
 		final boolean inParty;
 		final PartyRoster party;
+		/** This account's rules as "Attack 65/75" lines, always shown. */
+		final List<String> ruleLines;
+		/** "from Quest Route" while synced, else empty. */
+		final String ruleSource;
+		final boolean sharing;
+		/** Result of the last Import from Quest Route, or empty. */
+		final String importStatus;
+		/** Each rule as read from the Build rules box ("Attack 65, buffer 47,000"), empty while synced. */
+		final List<String> readBack;
+		/** Pieces of the Build rules box that were not understood and so are not in force. */
+		final List<String> problems;
 
-		View(List<String> rules, String styleStatus, List<String> warnings,
-			boolean inParty, PartyRoster party)
+		View(String styleStatus, List<String> warnings, boolean inParty, PartyRoster party,
+			List<String> ruleLines, String ruleSource, boolean sharing,
+			String importStatus, List<String> readBack, List<String> problems)
 		{
-			this.rules = rules;
 			this.styleStatus = styleStatus;
 			this.warnings = warnings;
+			this.readBack = readBack;
+			this.problems = problems;
 			this.inParty = inParty;
 			this.party = party;
+			this.ruleLines = ruleLines;
+			this.ruleSource = ruleSource;
+			this.sharing = sharing;
+			this.importStatus = importStatus == null ? "" : importStatus;
 		}
 	}
 
@@ -54,15 +71,14 @@ class BuildGuardPartyPanel extends PluginPanel
 	void render(View v)
 	{
 		body.removeAll();
-
-		heading("Your rules");
-		if (v.rules.isEmpty())
+		heading(v.ruleSource.isEmpty() ? "Build rules" : "Build rules (" + v.ruleSource + ")");
+		if (v.ruleLines.isEmpty())
 		{
-			line("No build rules set. Add them in Build Guard's settings.");
+			line("No rules yet. Add them in Build Guard's settings, or turn on Rules from Quest Route.");
 		}
-		for (String rule : v.rules)
+		for (String s : v.ruleLines)
 		{
-			line(rule);
+			line(s);
 		}
 
 		heading("Attack style");
@@ -77,14 +93,39 @@ class BuildGuardPartyPanel extends PluginPanel
 			}
 		}
 
-		heading("Party");
-		if (!v.inParty)
+		if (!v.readBack.isEmpty())
 		{
+			heading("Read from your rules box");
+			for (String s : v.readBack)
+			{
+				line(s);
+			}
+		}
+		if (!v.problems.isEmpty())
+		{
+			heading("Not understood (ignored)");
+			for (String s : v.problems)
+			{
+				line(s);
+			}
+		}
+		if (!v.importStatus.isEmpty())
+		{
+			line(v.importStatus);
+		}
+		if (!v.sharing)
+		{
+			line("Party sharing is off, so nothing here is sent to your party.");
+		}
+		else if (!v.inParty)
+		{
+			heading("Party");
 			line("Not in a RuneLite Party.");
 			line("Join one from the Party panel; every member needs Build Guard with sharing turned on.");
 		}
 		else if (v.party.isEmpty())
 		{
+			heading("Party");
 			line("Nothing shared yet.");
 			line("Members appear here once they turn on sharing in Build Guard's settings.");
 		}

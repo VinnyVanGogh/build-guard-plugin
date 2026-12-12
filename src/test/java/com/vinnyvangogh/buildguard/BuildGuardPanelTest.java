@@ -52,8 +52,9 @@ public class BuildGuardPanelTest
 			"Defensive attack style trains Defence (no xp at all)",
 			"Controlled attack style trains Attack, Strength, Defence (capped at 40)");
 		List<String> rules = Arrays.asList("Defence: no xp at all", "Prayer: capped at 43");
-		panel.render(new BuildGuardPartyPanel.View(rules,
-			"Breaks a rule: Defensive attack style trains Defence.", warnings, false, new PartyRoster()));
+		panel.render(new BuildGuardPartyPanel.View(
+			"Breaks a rule: Defensive attack style trains Defence.", warnings, false, new PartyRoster(),
+			rules, "", true, "", Collections.emptyList(), Collections.emptyList()));
 
 		int width = PluginPanel.PANEL_WIDTH;
 		panel.setSize(width, 800);

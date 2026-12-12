@@ -35,9 +35,9 @@ final class UpdateNotes
 
 	/** What this version offers, written for a player reading it in the chat. */
 	static final List<String> NOTES = Collections.unmodifiableList(Arrays.asList(
-		"Chat warning when your selected attack style trains a skill your build rules cap.",
+		"Banner, overlay and chat warnings when an attack style nears or hits a cap XP buffer (default 2,000 XP).",
+		"Per-rule XP buffer syntax ('Attack: 65 buffer 1500'), opt-in style hiding, and quest-lockout warnings.",
 		"Share your build with your RuneLite Party: rules, levels, at-risk line and gear (off by default).",
-		"Group Ironman features moved to the GIM Utilities plugin.",
 		"Set your rules in " + CONFIGURE + ", and turn on 'Show what's new' there to read this again."
 	));
 
