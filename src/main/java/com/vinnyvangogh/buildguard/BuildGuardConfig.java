@@ -18,6 +18,10 @@ import net.runelite.client.config.Range;
  * moved to the GIM Utilities plugin. Their stored values are left alone and
  * never read again, except once by {@link GimMoved} to tell the player where
  * the features went. Do not reuse those key names.
+ *
+ * <p>The {@code sidebarPosition} setting was removed: RuneLite's own drag order
+ * for sidebar buttons replaced it. Its stored value is ignored; do not reuse
+ * that key name.
  */
 @ConfigGroup(BuildGuardConfig.GROUP)
 public interface BuildGuardConfig extends Config
@@ -28,17 +32,11 @@ public interface BuildGuardConfig extends Config
 	/** Hidden key holding the last update-notes stamp handled ({@link UpdateNotes}). */
 	String LAST_SEEN_VERSION = "lastSeenVersion";
 
-	/** Frozen key for the sidebar button order. */
-	String SIDEBAR_POSITION_KEY = "sidebarPosition";
-
 	/** Frozen key: use Quest Route's rules while it is present. */
 	String RULES_FROM_QUEST_ROUTE_KEY = "rulesFromQuestRoute";
 
 	/** The "Import from Quest Route" switch, which the plugin unticks after copying. */
 	String IMPORT_FROM_QUEST_ROUTE_KEY = "importFromQuestRoute";
-
-	/** Where the sidebar button sat before it became a setting. */
-	int DEFAULT_SIDEBAR_POSITION = 9;
 
 	/** The "Show what's new" switch, which the plugin unticks after posting. */
 	String WHATS_NEW_KEY = "showWhatsNew";
@@ -154,19 +152,6 @@ public interface BuildGuardConfig extends Config
 	default boolean showWhatsNew()
 	{
 		return false;
-	}
-
-	@Range(min = -99, max = 99)
-	@ConfigItem(
-		keyName = SIDEBAR_POSITION_KEY,
-		name = "Sidebar position",
-		description = "Order of the Build Guard sidebar button. Lower numbers sit nearer the top.",
-		section = displaySection,
-		position = 7
-	)
-	default int sidebarPosition()
-	{
-		return DEFAULT_SIDEBAR_POSITION;
 	}
 
 	@ConfigItem(
