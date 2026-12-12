@@ -19,8 +19,13 @@ public class NoStockOverlayTest
 	private static final Pattern STOCK = Pattern.compile(
 		"\\b(PanelComponent|TitleComponent|LineComponent|OverlayPanel)\\b|OverlayUtil\\s*\\.\\s*renderTextLocation");
 
-	@Test
-	public void mainSourcesUseNoStockOverlayComponents() throws IOException
+	private static final Pattern OVERLAY_CLASS = Pattern.compile("\\bextends\\s+(Overlay|OverlayPanel)\\b");
+
+	private static final Pattern WHITE =Pattern.compile(
+		"\\bColor\\s*\\.\\s*(WHITE|white)\\b|new\\s+Color\\s*\\(\\s*255\\s*,\\s*255\\s*,\\s*255\\s*(,\\s*\\d+\\s*)?\\)"
+			+ "|new\\s+Color\\s*\\(\\s*0x[fF]{6}\\s*\\)");
+
+	private static List<Path> mainSources() throws IOException
 	{
 		Path root = Paths.get("src", "main", "java");
 		assertTrue("run from project root", Files.isDirectory(root));
@@ -30,10 +35,45 @@ public class NoStockOverlayTest
 			files = s.filter(p -> p.toString().endsWith(".java")).collect(Collectors.toList());
 		}
 		assertFalse(files.isEmpty());
-		for (Path p : files)
+		return files;
+	}
+
+	@Test
+	public void mainSourcesUseNoStockOverlayComponents() throws IOException
+	{
+		for (Path p : mainSources())
 		{
 			String src = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
 			assertFalse(p + " uses a stock overlay component", STOCK.matcher(src).find());
 		}
+	}
+
+	@Test
+	public void overlayClassesUseNoPlainWhite() throws IOException
+	{
+		int overlays = 0;
+		for (Path p : mainSources())
+		{
+			String src = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+			if (!OVERLAY_CLASS.matcher(src).find())
+			{
+				continue;
+			}
+			overlays++;
+			assertFalse(p + " uses plain white (Color.WHITE / new Color(255,255,255)); use a palette colour",
+				WHITE.matcher(src).find());
+		}
+		assertTrue("expected overlay classes under src/main", overlays >= 2);
+	}
+
+	@Test
+	public void whitePatternCatchesTheUsualSpellings()
+	{
+		assertTrue(WHITE.matcher("Color c = Color.WHITE;").find());
+		assertTrue(WHITE.matcher("Color c = Color.white;").find());
+		assertTrue(WHITE.matcher("new Color(255, 255, 255)").find());
+		assertTrue(WHITE.matcher("new Color(255,255,255,200)").find());
+		assertTrue(WHITE.matcher("new Color(0xFFFFFF)").find());
+		assertFalse(WHITE.matcher("new Color(225, 220, 205)").find());
 	}
 }

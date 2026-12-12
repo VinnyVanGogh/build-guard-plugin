@@ -35,7 +35,7 @@ class BuildGuardBannerOverlay extends Overlay
 	private static final Color LIMIT_BORDER = new Color(255, 70, 70);
 	private static final Color LIMIT_HEADLINE = new Color(255, 120, 120);
 
-	private static final Color DETAIL_TEXT = Color.WHITE;
+	private static final Color DETAIL_TEXT = new Color(225, 220, 205);
 	private static final Color LOCKOUT_TEXT = new Color(255, 225, 130);
 
 	private final Supplier<WarningSnapshot> snapshotSupplier;
